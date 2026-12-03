@@ -96,6 +96,17 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .bk .acts button{min-height:44px;padding:0 16px;background:none;border:1px solid var(--line);border-radius:4px}
 .bk .acts .del{color:var(--danger);border-color:var(--danger)}
 
+/* ===== Consultar agendamento ===== */
+.consultaForm{display:grid;grid-template-columns:minmax(0,160px) minmax(0,1fr) auto;gap:12px;align-items:end;margin-top:12px}
+.consultaForm label{margin-bottom:0}
+.consultaForm .btn{margin-top:0;width:auto;min-height:48px;padding:0 22px}
+.consulta #cResultado{margin-top:12px}
+@media(max-width:640px){
+  .consultaForm{grid-template-columns:1fr 1fr}
+  .consultaForm .btn{grid-column:1/-1;width:100%}
+}
+@media(max-width:420px){.consultaForm{grid-template-columns:1fr}}
+
 /* ===== Confirmação ===== */
 dialog{background:var(--surface);color:var(--text);border:1px solid var(--accent);border-radius:4px;max-width:420px;width:calc(100% - 32px);padding:26px}
 dialog::backdrop{background:rgba(0,0,0,.7)}

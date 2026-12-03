@@ -96,6 +96,25 @@ input[type="color"]{padding:4px;height:44px}
 .chip small{color:var(--muted);font-weight:400}
 .chip[aria-pressed="true"] small{color:var(--accent-ink)}
 
+/* ===== Agenda ===== */
+.filtros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}
+@media(max-width:640px){.filtros{grid-template-columns:1fr 1fr}#agBarbeiroBox{grid-column:1/-1}}
+.resumoAgenda{color:var(--muted);font-size:14px;margin:0}
+.agDia{font-size:18px;margin:18px 0 0;color:var(--muted);letter-spacing:.06em}
+#listaAgenda .agDia:first-child{margin-top:0}
+.agItem{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:5px;padding:12px 14px;display:grid;grid-template-columns:68px minmax(0,1fr) auto;gap:12px;align-items:center}
+.agHora b{display:block;font:700 22px var(--display);letter-spacing:.03em}
+.agHora small{color:var(--muted);font-size:12px}
+.agInfo{display:flex;flex-direction:column;gap:2px;min-width:0}
+.agInfo b{font-size:16px;overflow-wrap:anywhere}
+.agInfo small{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.agAcoes{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.agAcoes a.btn{display:inline-flex;align-items:center;text-decoration:none}
+@media(max-width:700px){
+  .agItem{grid-template-columns:56px minmax(0,1fr)}
+  .agAcoes{grid-column:1/-1;justify-content:flex-start}
+}
+
 /* ===== Expediente ===== */
 .semana{display:flex;flex-direction:column;gap:2px}
 .dia{display:grid;grid-template-columns:96px 84px minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}

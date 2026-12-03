@@ -60,6 +60,16 @@ function nextWeekday(diaSemana) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/** Sempre à frente (a partir de amanhã), útil para agendar sem cair no passado. */
+function diaFuturoSemana(diaSemana) {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() + 1);
+  while (d.getDay() !== diaSemana) d.setDate(d.getDate() + 1);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 console.log(`\nPainel: ${BASE}\n`);
 
 /* ---------- Login ---------- */
@@ -280,6 +290,109 @@ const barbeiroEditaLoja = await admin(
   cookieBarbeiro,
 );
 checar("barbeiro não altera a loja → 403", barbeiroEditaLoja.status === 403, barbeiroEditaLoja);
+
+/* ---------- Agenda do painel ---------- */
+const diaAgenda = diaFuturoSemana(1); // próxima segunda (o barbeiro de teste atende)
+const dispAgenda = await api(
+  "GET",
+  `/api/tk-barber/availability?date=${diaAgenda}&services=${servicoId}&barber=${barbeiroId}`,
+);
+checar(
+  "há horário livre para o teste da agenda",
+  dispAgenda.status === 200 && dispAgenda.body.slots.length > 0,
+  dispAgenda.body,
+);
+const slotAgenda = dispAgenda.body?.slots?.at(-1);
+
+const criadoAgenda = await api("POST", "/api/tk-barber/bookings", {
+  serviceIds: [servicoId],
+  barberId: barbeiroId,
+  date: diaAgenda,
+  startMin: slotAgenda?.startMin,
+  name: `Cliente Agenda ${SUFIXO}`,
+  phone: "81999990000",
+  idempotencyKey: `agenda-${SUFIXO}`,
+});
+checar(
+  "agendamento criado para a agenda",
+  criadoAgenda.status === 201 && !!criadoAgenda.body.code,
+  criadoAgenda,
+);
+const codigoAgenda = criadoAgenda.body?.code;
+
+const agendaDono = await admin(
+  "GET",
+  `/api/admin/bookings?from=${diaAgenda}&to=${diaAgenda}&status=confirmed`,
+  null,
+  cookieDono,
+);
+const alvo = agendaDono.body?.bookings?.find((b) => b.code === codigoAgenda);
+checar("dono vê o agendamento na agenda", agendaDono.status === 200 && !!alvo, agendaDono.body);
+checar(
+  "agenda traz cliente, barbeiro e serviços",
+  alvo?.customer?.phone === "81999990000" &&
+    alvo?.barber?.id === barbeiroId &&
+    alvo?.services?.length === 1 &&
+    alvo?.start === slotAgenda?.start,
+  alvo,
+);
+
+const agendaTiago = await admin(
+  "GET",
+  `/api/admin/bookings?from=${diaAgenda}&to=${diaAgenda}`,
+  null,
+  cookieBarbeiro,
+);
+checar(
+  "barbeiro não vê agenda alheia",
+  agendaTiago.status === 200 &&
+    !agendaTiago.body.bookings.some((b) => b.code === codigoAgenda),
+  agendaTiago.body,
+);
+
+const cancelaAlheio = await admin(
+  "POST",
+  `/api/admin/bookings/${alvo?.id}/cancel`,
+  null,
+  cookieBarbeiro,
+);
+checar("barbeiro não cancela agendamento alheio → 403", cancelaAlheio.status === 403, cancelaAlheio);
+
+const agendaFiltro = await admin(
+  "GET",
+  `/api/admin/bookings?from=${diaAgenda}&to=${diaAgenda}&barberId=1`,
+  null,
+  cookieDono,
+);
+checar(
+  "filtro por barbeiro funciona",
+  agendaFiltro.status === 200 &&
+    !agendaFiltro.body.bookings.some((b) => b.code === codigoAgenda),
+  agendaFiltro.body,
+);
+
+const agendaDataRuim = await admin("GET", "/api/admin/bookings?from=2026-13-40", null, cookieDono);
+checar("data inválida na agenda → 422", agendaDataRuim.status === 422, agendaDataRuim);
+
+const cancelaDono = await admin(
+  "POST",
+  `/api/admin/bookings/${alvo?.id}/cancel`,
+  null,
+  cookieDono,
+);
+checar(
+  "dono cancela pelo painel",
+  cancelaDono.status === 200 && cancelaDono.body.booking.status === "cancelled",
+  cancelaDono,
+);
+
+const cancelaDeNovo = await admin(
+  "POST",
+  `/api/admin/bookings/${alvo?.id}/cancel`,
+  null,
+  cookieDono,
+);
+checar("cancelar de novo pelo painel → 409", cancelaDeNovo.status === 409, cancelaDeNovo);
 
 /* ---------- Isolamento entre barbearias ---------- */
 const loginAurora = await api("POST", "/api/admin/login", {

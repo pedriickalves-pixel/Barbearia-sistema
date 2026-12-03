@@ -3,7 +3,7 @@ import { AppError, conflito, invalido, naoEncontrado, validar } from "../errors.
 import { config } from "../config.js";
 import { COOKIE_SESSAO, DIAS_SESSAO, apagarSessao, buscarSessao, criarSessao } from "../core/sessao.js";
 import { conferirSenha } from "../core/senha.js";
-import { agoraNoFuso, dataValida, somarDias } from "../core/tempo.js";
+import { agoraNoFuso, dataValida, hhmm, somarDias } from "../core/tempo.js";
 import {
   apagarFolga,
   atualizarBarbeiro,
@@ -11,14 +11,17 @@ import {
   atualizarTenant,
   auditar,
   barbeiroDoUsuario,
+  buscarAgendamentoPorId,
   buscarBarbeiroDoTenant,
   buscarServicoDoTenant,
   buscarTenantPorSlug,
   buscarUsuarioPorEmail,
+  cancelarAgendamento,
   criarBarbeiro,
   criarFolga,
   criarServico,
   horariosDoBarbeiro,
+  listarAgendamentos,
   listarBarbeirosAdmin,
   listarFolgas,
   listarMemberships,
@@ -92,6 +95,14 @@ const configSchema = z.object({
     .optional(),
 });
 
+const agendaSchema = z.object({
+  from: z.string().refine(dataValida, "Data inicial inválida.").optional(),
+  to: z.string().refine(dataValida, "Data final inválida.").optional(),
+  status: z.enum(["all", "confirmed", "cancelled", "completed", "no_show"]).optional(),
+  barberId: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+});
+
 /* ---------- Sessão ---------- */
 
 function tokenDoCookie(req) {
@@ -153,6 +164,24 @@ function traduzirUnico(erro, mensagem) {
     throw conflito(mensagem);
   }
   throw erro;
+}
+
+function agendamentoAdmin(b) {
+  return {
+    id: b.id,
+    code: b.code,
+    date: b.date,
+    startMin: b.startMin,
+    endMin: b.endMin,
+    start: hhmm(b.startMin),
+    end: hhmm(b.endMin),
+    status: b.status,
+    totalCents: b.totalCents,
+    createdAt: b.createdAt,
+    customer: { name: b.customerName, phone: b.customerPhone },
+    barber: { id: b.barberId, name: b.barberName },
+    services: b.services,
+  };
 }
 
 /* ---------- Limite de tentativas de login ---------- */
@@ -230,6 +259,78 @@ export default async function rotasAdmin(app) {
     });
 
   rota("GET", "/me", async (req) => sessaoPublica(req.sessao));
+
+  /* ----- Agenda ----- */
+
+  rota("GET", "/bookings", async (req) => {
+    const q = validar(agendaSchema, req.query ?? {});
+    const hoje = agoraNoFuso(req.sessao.timezone).data;
+    const de = q.from ?? hoje;
+    const ate = q.to ?? somarDias(de, 30);
+    if (ate < de) throw invalido("A data final precisa ser igual ou posterior à inicial.");
+
+    // Dono/gerente vê a barbearia; barbeiro vê apenas a própria agenda.
+    let barberId = null;
+    if (gerente(req.sessao)) {
+      barberId = q.barberId ?? null;
+    } else {
+      const proprio = barbeiroDoUsuario(req.sessao.tenantId, req.sessao.userId);
+      if (!proprio) return { from: de, to: ate, bookings: [] };
+      barberId = proprio.id;
+    }
+
+    const lista = listarAgendamentos(req.sessao.tenantId, {
+      de,
+      ate,
+      status: q.status ?? "confirmed",
+      barberId,
+      limite: q.limit ?? 200,
+    });
+
+    return { from: de, to: ate, bookings: lista.map(agendamentoAdmin) };
+  });
+
+  rota("POST", "/bookings/:id/cancel", async (req) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw invalido("Agendamento inválido.");
+
+    const agendamento = buscarAgendamentoPorId(req.sessao.tenantId, id);
+    if (!agendamento) throw naoEncontrado("Agendamento não encontrado.");
+
+    if (!gerente(req.sessao)) {
+      const proprio = barbeiroDoUsuario(req.sessao.tenantId, req.sessao.userId);
+      if (!proprio || proprio.id !== agendamento.barberId) {
+        throw new AppError(403, "forbidden", "Você só pode cancelar a sua própria agenda.");
+      }
+    }
+
+    if (agendamento.status !== "confirmed") {
+      throw conflito("Este agendamento não está ativo.");
+    }
+
+    const agora = agoraNoFuso(req.sessao.timezone);
+    if (
+      agendamento.date < agora.data ||
+      (agendamento.date === agora.data && agendamento.startMin <= agora.minutos)
+    ) {
+      throw conflito("Não é possível cancelar um horário que já começou.");
+    }
+
+    if (!cancelarAgendamento(req.sessao.tenantId, agendamento.id)) {
+      throw conflito("Este agendamento não está ativo.");
+    }
+
+    auditar(
+      req.sessao.tenantId,
+      `${req.sessao.role}:${req.sessao.email}`,
+      "booking.cancel",
+      "booking",
+      agendamento.id,
+      { code: agendamento.code, origem: "painel" },
+    );
+
+    return { booking: agendamentoAdmin(buscarAgendamentoPorId(req.sessao.tenantId, id)) };
+  });
 
   /* ----- Serviços ----- */
 

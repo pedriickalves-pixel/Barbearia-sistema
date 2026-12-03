@@ -487,6 +487,80 @@ function mostrarSucesso(registro) {
   $("okDlg").showModal();
 }
 
+/* ---------- Consulta por código + telefone ---------- */
+$("consultaForm").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  const codigo = $("cCode").value.trim().toUpperCase();
+  const telefone = digitos($("cPhone").value);
+  const erro = $("cErro");
+  const caixa = $("cResultado");
+  erro.textContent = "";
+
+  if (!codigo) return (erro.textContent = "Informe o código do agendamento.");
+  if (telefone.length < 10 || telefone.length > 11) {
+    return (erro.textContent = "Informe o WhatsApp com DDD usado no agendamento.");
+  }
+
+  const botao = $("cBuscar");
+  botao.disabled = true;
+  botao.textContent = "Buscando…";
+  caixa.replaceChildren();
+  try {
+    const registro = await api(
+      "GET",
+      `/bookings/${encodeURIComponent(codigo)}?phone=${telefone}`,
+    );
+    if (registro.status === "confirmed") {
+      upsertSessao(registro);
+      gravarSessao();
+      renderAgendamentos();
+    }
+    renderConsulta(registro);
+  } catch (falha) {
+    erro.textContent =
+      falha.status === 403
+        ? "O telefone não confere com esse código."
+        : falha.message;
+  } finally {
+    botao.disabled = false;
+    botao.textContent = "Consultar";
+  }
+});
+
+function renderConsulta(k) {
+  const caixa = $("cResultado");
+  caixa.replaceChildren();
+  const ativo = k.status === "confirmed";
+  const card = el("div", "bk");
+  const info = el("div");
+  info.append(
+    el("b", "", `${k.code} · ${longDate(k.date)} às ${k.start}`),
+    el(
+      "p",
+      "",
+      `${k.services.map((s) => s.name).join(" + ")} · ${k.durationMin} min · ${brl(k.totalCents)}`,
+    ),
+    el("p", "", `Barbeiro: ${k.barber.name} · ${k.customer.name}`),
+    el("p", "", ativo ? "Confirmado" : "Cancelado"),
+  );
+  const acoes = el("div", "acts");
+  if (ativo) {
+    const remarcar = el("button", "", "Reagendar");
+    const cancelar = el("button", "del", "Cancelar");
+    remarcar.onclick = () => {
+      caixa.replaceChildren();
+      iniciarRemarcacao(k);
+    };
+    cancelar.onclick = async () => {
+      caixa.replaceChildren();
+      await cancelarAgendamento(k);
+    };
+    acoes.append(remarcar, cancelar);
+  }
+  card.append(info, acoes);
+  caixa.append(card);
+}
+
 /* ---------- Sessão (sobrevive a recarregar a aba) ---------- */
 function upsertSessao(registro) {
   bookings = bookings.filter(
@@ -577,10 +651,12 @@ $("cancelEdit").onclick = () => {
   renderHorarios();
 };
 $("okClose").onclick = () => $("okDlg").close();
-$("fPhone").addEventListener("input", (e) => {
-  let v = e.target.value.replace(/\D/g, "").slice(0, 11);
+function mascararTelefone(evento) {
+  let v = evento.target.value.replace(/\D/g, "").slice(0, 11);
   v = v.replace(/^(\d{2})(\d)/, "($1) $2").replace(/(\d{4,5})(\d{4})$/, "$1-$2");
-  e.target.value = v;
-});
+  evento.target.value = v;
+}
+$("fPhone").addEventListener("input", mascararTelefone);
+$("cPhone").addEventListener("input", mascararTelefone);
 
 iniciar();

@@ -52,6 +52,28 @@ const hojeISO = () => {
   const d = new Date();
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
+const digitos = (texto) => String(texto ?? "").replace(/\D/g, "");
+const linkWhats = (telefone, texto) => {
+  let numero = digitos(telefone);
+  if (numero.length <= 11) numero = `55${numero}`;
+  return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
+};
+const somarDiasISO = (iso, dias) => {
+  const [a, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(a, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() + dias);
+  return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+};
+function hojeNoFuso(tz) {
+  const partes = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz || state.me?.tenant?.timezone || "America/Recife",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const p = Object.fromEntries(partes.map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}`;
+}
 
 async function api(metodo, caminho, corpo) {
   const res = await fetch(API + caminho, {
@@ -117,7 +139,7 @@ async function entrar(me) {
   await carregarBarbeiros();
 
   if (barbeiro) {
-    trocarAba("horarios");
+    trocarAba("agenda");
     if (!state.barbeiroId) {
       $("chipsBarbeiros").replaceChildren(
         el("p", "vazio", "Sua conta ainda não está vinculada a um barbeiro. Fale com o dono."),
@@ -127,7 +149,7 @@ async function entrar(me) {
     }
   } else {
     await Promise.all([carregarServicos(), carregarLoja()]);
-    trocarAba("servicos");
+    trocarAba("agenda");
   }
 }
 
@@ -168,6 +190,10 @@ function trocarAba(nome) {
   for (const view of document.querySelectorAll(".view")) {
     view.hidden = view.id !== `view-${nome}`;
   }
+  if (nome === "agenda") {
+    renderBarbeiroFiltro();
+    carregarAgenda().catch(() => {});
+  }
   if (nome === "horarios" && state.barbeiroId) {
     selecionarBarbeiro(state.barbeiroId);
   }
@@ -178,6 +204,139 @@ function trocarAba(nome) {
 for (const aba of document.querySelectorAll(".tab")) {
   aba.addEventListener("click", () => trocarAba(aba.dataset.tab));
 }
+
+/* ---------- Agenda ---------- */
+const AG_STATUS = {
+  confirmed: "Confirmado",
+  cancelled: "Cancelado",
+  completed: "Concluído",
+  no_show: "Faltou",
+};
+
+function periodoAgenda() {
+  const hoje = hojeNoFuso();
+  const valor = $("agPeriodo").value;
+  if (valor === "hoje") return { de: hoje, ate: hoje };
+  const dias = Number(valor) || 7;
+  return { de: hoje, ate: somarDiasISO(hoje, dias - 1) };
+}
+
+function renderBarbeiroFiltro() {
+  const selecao = $("agBarbeiro");
+  const atual = selecao.value;
+  selecao.replaceChildren();
+  const todos = el("option", "", "Todos");
+  todos.value = "";
+  selecao.append(todos);
+  for (const b of state.barbeiros) {
+    const opcao = el("option", "", b.active ? b.name : `${b.name} (inativo)`);
+    opcao.value = String(b.id);
+    selecao.append(opcao);
+  }
+  if ([...selecao.options].some((o) => o.value === atual)) selecao.value = atual;
+  $("agBarbeiroBox").hidden = state.me?.role === "barber";
+}
+
+async function carregarAgenda() {
+  if (!state.me) return;
+  const { de, ate } = periodoAgenda();
+  const status = $("agStatus").value;
+  const barbeiro = state.me.role === "barber" ? "" : $("agBarbeiro").value;
+
+  const params = new URLSearchParams({ from: de, to: ate, status });
+  if (barbeiro) params.set("barberId", barbeiro);
+
+  $("agResumo").textContent = "Carregando…";
+  try {
+    const { bookings } = await api("GET", `/bookings?${params}`);
+    renderAgenda(bookings);
+  } catch (erro) {
+    $("listaAgenda").replaceChildren();
+    $("agVazio").hidden = true;
+    $("agResumo").textContent = mensagemErro(erro);
+  }
+}
+
+function renderAgenda(bookings) {
+  const caixa = $("listaAgenda");
+  caixa.replaceChildren();
+  $("agVazio").hidden = bookings.length > 0;
+
+  const ativos = bookings.filter((b) => b.status === "confirmed").length;
+  if (!bookings.length) {
+    $("agResumo").textContent = "Nenhum agendamento nesse período.";
+    return;
+  }
+  $("agResumo").textContent =
+    `${bookings.length} agendamento${bookings.length === 1 ? "" : "s"}` +
+    (ativos !== bookings.length ? ` · ${ativos} ativo${ativos === 1 ? "" : "s"}` : "");
+
+  let diaAtual = null;
+  for (const b of bookings) {
+    if (b.date !== diaAtual) {
+      diaAtual = b.date;
+      caixa.append(el("h3", "agDia", dataCurta(b.date)));
+    }
+    caixa.append(cardAgenda(b));
+  }
+}
+
+function cardAgenda(b) {
+  const item = el("div", "agItem");
+
+  const hora = el("div", "agHora");
+  hora.append(el("b", "", b.start), el("small", "", b.end));
+
+  const info = el("div", "agInfo");
+  info.append(
+    el("b", "", b.customer.name),
+    el("small", "", `${b.services.map((s) => s.name).join(" + ")} · ${brl(b.totalCents)}`),
+    el("small", "", `${b.barber.name} · ${b.code}`),
+  );
+
+  const acoes = el("div", "agAcoes");
+  acoes.append(
+    el("span", `status ${b.status === "confirmed" ? "on" : "off"}`, AG_STATUS[b.status] ?? b.status),
+  );
+
+  const zap = el("a", "btn ghost small", "WhatsApp");
+  zap.href = linkWhats(
+    b.customer.phone,
+    `Olá, ${b.customer.name.split(" ")[0]}! Sobre seu agendamento ${b.code} em ${dataCurta(b.date)} às ${b.start}.`,
+  );
+  zap.target = "_blank";
+  zap.rel = "noopener";
+  acoes.append(zap);
+
+  if (b.status === "confirmed") {
+    const cancelar = el("button", "btn del small", "Cancelar");
+    cancelar.type = "button";
+    cancelar.onclick = () => cancelarAgenda(b);
+    acoes.append(cancelar);
+  }
+
+  item.append(hora, info, acoes);
+  return item;
+}
+
+async function cancelarAgenda(b) {
+  const ok = window.confirm(
+    `Cancelar o agendamento ${b.code} de ${b.customer.name} em ${dataCurta(b.date)} às ${b.start}?`,
+  );
+  if (!ok) return;
+  try {
+    await api("POST", `/bookings/${b.id}/cancel`);
+    toast("Agendamento cancelado.");
+    await carregarAgenda();
+  } catch (erro) {
+    toast(mensagemErro(erro));
+  }
+}
+
+$("agAtualizar").addEventListener("click", () => carregarAgenda());
+$("agPeriodo").addEventListener("change", () => carregarAgenda());
+$("agStatus").addEventListener("change", () => carregarAgenda());
+$("agBarbeiro").addEventListener("change", () => carregarAgenda());
 
 /* ---------- Serviços ---------- */
 async function carregarServicos() {
@@ -288,6 +447,7 @@ async function carregarBarbeiros() {
 
   renderBarbeiros();
   renderChips();
+  renderBarbeiroFiltro();
 
   if (!state.barbeiroId && state.barbeiros.length) {
     state.barbeiroId =

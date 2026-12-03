@@ -17,7 +17,7 @@ A API vive em `/api/:slug`. A barbearia é escolhida por `?barbearia=slug`
 
 ```bash
 node test/smoke.mjs  # 19 verificações da API pública
-node test/admin.mjs  # 34 verificações do painel (login, permissões, cadastros)
+node test/admin.mjs  # 44 verificações do painel (login, permissões, agenda, cadastros)
 ```
 
 Os testes criam registros de exemplo. Rode `npm run db:reset` (com o servidor
@@ -40,6 +40,9 @@ Logins de demonstração criados pelo seed:
 
 O que dá para fazer:
 
+- **Agenda**: agendamentos por período (hoje, 7, 30 ou 90 dias), status e
+  barbeiro; telefone vira link de WhatsApp e dá para cancelar. Dono/gerente vê
+  tudo; o barbeiro vê só a própria agenda.
 - **Serviços**: criar, editar, ativar/desativar (não apaga de verdade —
   agendamentos antigos guardam o snapshot de nome/preço).
 - **Barbeiros**: criar, editar, ativar/desativar.
@@ -74,8 +77,8 @@ src/
   routes/
     public.js                API pública
     admin.js                 login e API do painel
-web/                         frontend ligado à API (fetch)
-web/admin/                   painel (login, serviços, barbeiros, horários, loja)
+web/                         frontend ligado à API (fetch) + consulta por código
+web/admin/                   painel (agenda, serviços, barbeiros, horários, loja)
 data/tkbarber.db             banco local (ignorado no Git)
 ```
 
@@ -100,6 +103,8 @@ data/tkbarber.db             banco local (ignorado no Git)
 | POST | `/login` | público (rate limit por IP) |
 | POST | `/logout` | sessão |
 | GET | `/me` | sessão |
+| GET | `/bookings?from=&to=&status=&barberId=` | sessão (barbeiro: só a própria agenda) |
+| POST | `/bookings/:id/cancel` | dono/gerente ou o barbeiro do agendamento |
 | GET | `/services` | sessão |
 | POST/PATCH/DELETE | `/services[/:id]` | dono/gerente |
 | GET | `/barbers` | sessão |

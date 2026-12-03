@@ -178,6 +178,92 @@ export function buscarPorIdempotencia(tenantId, chave) {
   );
 }
 
+/* ---------- Agenda do painel ---------- */
+
+const CAMPOS_AGENDA = `b.id, b.code, b.date,
+  b.start_min AS startMin, b.end_min AS endMin,
+  b.status, b.total_cents AS totalCents, b.created_at AS createdAt,
+  c.name AS customerName, c.phone AS customerPhone,
+  br.id AS barberId, br.name AS barberName`;
+
+function anexarServicos(linhas) {
+  if (!linhas.length) return [];
+  const ids = linhas.map((l) => l.id);
+  const marcas = ids.map(() => "?").join(",");
+  const itens = db
+    .prepare(
+      `SELECT booking_id AS bookingId, service_id AS id,
+              name_snapshot AS name, duration_min AS durationMin,
+              price_cents AS priceCents
+         FROM booking_services
+        WHERE booking_id IN (${marcas})
+        ORDER BY rowid`,
+    )
+    .all(...ids);
+
+  const porAgendamento = new Map(ids.map((id) => [id, []]));
+  for (const { bookingId, ...servico } of itens) {
+    porAgendamento.get(bookingId)?.push(servico);
+  }
+  return linhas.map((l) => ({ ...l, services: porAgendamento.get(l.id) ?? [] }));
+}
+
+export function listarAgendamentos(tenantId, { de, ate, status, barberId, limite = 200 }) {
+  const filtros = ["b.tenant_id = ?", "b.date >= ?", "b.date <= ?"];
+  const argumentos = [tenantId, de, ate];
+
+  if (status && status !== "all") {
+    filtros.push("b.status = ?");
+    argumentos.push(status);
+  }
+  if (barberId) {
+    filtros.push("b.barber_id = ?");
+    argumentos.push(barberId);
+  }
+  argumentos.push(limite);
+
+  const linhas = db
+    .prepare(
+      `SELECT ${CAMPOS_AGENDA}
+         FROM bookings b
+         JOIN customers c ON c.id = b.customer_id
+         JOIN barbers  br ON br.id = b.barber_id
+        WHERE ${filtros.join(" AND ")}
+        ORDER BY b.date, b.start_min, b.id
+        LIMIT ?`,
+    )
+    .all(...argumentos);
+
+  return anexarServicos(linhas);
+}
+
+export function buscarAgendamentoPorId(tenantId, id) {
+  const linha = db
+    .prepare(
+      `SELECT ${CAMPOS_AGENDA}
+         FROM bookings b
+         JOIN customers c ON c.id = b.customer_id
+         JOIN barbers  br ON br.id = b.barber_id
+        WHERE b.tenant_id = ? AND b.id = ?`,
+    )
+    .get(tenantId, id);
+  if (!linha) return null;
+  return anexarServicos([linha])[0];
+}
+
+/** Só cancela se ainda estiver confirmado; devolve false se já mudou. */
+export function cancelarAgendamento(tenantId, id) {
+  return (
+    db
+      .prepare(
+        `UPDATE bookings
+            SET status = 'cancelled', updated_at = datetime('now')
+          WHERE tenant_id = ? AND id = ? AND status = 'confirmed'`,
+      )
+      .run(tenantId, id).changes > 0
+  );
+}
+
 /* ---------- Auditoria ---------- */
 
 export function auditar(tenantId, actor, action, entity, entityId, payload) {

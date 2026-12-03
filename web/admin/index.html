@@ -38,6 +38,7 @@
   </header>
 
   <nav class="tabs" id="tabs" aria-label="Seções do painel">
+    <button class="tab" type="button" data-tab="agenda">Agenda</button>
     <button class="tab" type="button" data-tab="servicos">Serviços</button>
     <button class="tab" type="button" data-tab="barbeiros">Barbeiros</button>
     <button class="tab" type="button" data-tab="horarios">Horários</button>
@@ -45,6 +46,42 @@
   </nav>
 
   <main class="conteudo">
+
+    <!-- Agenda -->
+    <section id="view-agenda" class="view" hidden>
+      <div class="viewHead">
+        <div>
+          <h2>Agenda</h2>
+          <p class="hint">Quem marcou, para quando e com qual barbeiro.</p>
+        </div>
+        <button class="btn ghost small" type="button" id="agAtualizar">Atualizar</button>
+      </div>
+
+      <div class="filtros">
+        <label>Período
+          <select id="agPeriodo">
+            <option value="hoje">Hoje</option>
+            <option value="7" selected>Próximos 7 dias</option>
+            <option value="30">Próximos 30 dias</option>
+            <option value="90">Próximos 90 dias</option>
+          </select>
+        </label>
+        <label>Status
+          <select id="agStatus">
+            <option value="confirmed" selected>Confirmados</option>
+            <option value="all">Todos</option>
+            <option value="cancelled">Cancelados</option>
+          </select>
+        </label>
+        <label id="agBarbeiroBox" hidden>Barbeiro
+          <select id="agBarbeiro"><option value="">Todos</option></select>
+        </label>
+      </div>
+
+      <p class="resumoAgenda" id="agResumo"></p>
+      <div id="listaAgenda" class="lista"></div>
+      <p class="vazio" id="agVazio" hidden>Nenhum agendamento nesse período.</p>
+    </section>
 
     <!-- Serviços -->
     <section id="view-servicos" class="view" hidden>
