@@ -487,7 +487,7 @@ function mostrarSucesso(registro) {
   $("okDlg").showModal();
 }
 
-/* ---------- Consulta por código + telefone ---------- */
+/* ---------- Consulta por código ou telefone ---------- */
 $("consultaForm").addEventListener("submit", async (evento) => {
   evento.preventDefault();
   const codigo = $("cCode").value.trim().toUpperCase();
@@ -496,9 +496,11 @@ $("consultaForm").addEventListener("submit", async (evento) => {
   const caixa = $("cResultado");
   erro.textContent = "";
 
-  if (!codigo) return (erro.textContent = "Informe o código do agendamento.");
-  if (telefone.length < 10 || telefone.length > 11) {
-    return (erro.textContent = "Informe o WhatsApp com DDD usado no agendamento.");
+  if (!codigo && !telefone) {
+    return (erro.textContent = "Informe o código ou o WhatsApp do agendamento.");
+  }
+  if (telefone && (telefone.length < 10 || telefone.length > 11)) {
+    return (erro.textContent = "Informe um WhatsApp válido com DDD.");
   }
 
   const botao = $("cBuscar");
@@ -506,16 +508,19 @@ $("consultaForm").addEventListener("submit", async (evento) => {
   botao.textContent = "Buscando…";
   caixa.replaceChildren();
   try {
-    const registro = await api(
-      "GET",
-      `/bookings/${encodeURIComponent(codigo)}?phone=${telefone}`,
-    );
-    if (registro.status === "confirmed") {
-      upsertSessao(registro);
-      gravarSessao();
-      renderAgendamentos();
+    if (codigo) {
+      const sufixo = telefone ? `?phone=${telefone}` : "";
+      const registro = await api(
+        "GET",
+        `/bookings/${encodeURIComponent(codigo)}${sufixo}`,
+      );
+      guardarNaSessao([registro]);
+      renderConsultas([registro], { podeGerenciar: Boolean(telefone) });
+    } else {
+      const { bookings: encontrados } = await api("GET", `/bookings?phone=${telefone}`);
+      guardarNaSessao(encontrados);
+      renderConsultas(encontrados, { podeGerenciar: true });
     }
-    renderConsulta(registro);
   } catch (falha) {
     erro.textContent =
       falha.status === 403
@@ -527,9 +532,34 @@ $("consultaForm").addEventListener("submit", async (evento) => {
   }
 });
 
-function renderConsulta(k) {
+function guardarNaSessao(lista) {
+  let mudou = false;
+  for (const registro of lista) {
+    if (registro.status !== "confirmed") continue;
+    upsertSessao(registro);
+    mudou = true;
+  }
+  if (mudou) {
+    gravarSessao();
+    renderAgendamentos();
+  }
+}
+
+function renderConsultas(lista, { podeGerenciar }) {
   const caixa = $("cResultado");
   caixa.replaceChildren();
+  if (!lista.length) {
+    caixa.append(el("p", "msg", "Nenhum agendamento encontrado para esse WhatsApp."));
+    return;
+  }
+  const ativo = (x) => (x.status === "confirmed" ? 0 : 1);
+  const ordenados = [...lista].sort(
+    (a, b) => ativo(a) - ativo(b) || a.date.localeCompare(b.date) || a.startMin - b.startMin,
+  );
+  for (const k of ordenados) caixa.append(cardConsulta(k, podeGerenciar));
+}
+
+function cardConsulta(k, podeGerenciar) {
   const ativo = k.status === "confirmed";
   const card = el("div", "bk");
   const info = el("div");
@@ -543,22 +573,27 @@ function renderConsulta(k) {
     el("p", "", `Barbeiro: ${k.barber.name} · ${k.customer.name}`),
     el("p", "", ativo ? "Confirmado" : "Cancelado"),
   );
+
+  if (ativo && !podeGerenciar) {
+    info.append(el("p", "msg", "Informe também o WhatsApp para reagendar ou cancelar."));
+  }
+
   const acoes = el("div", "acts");
-  if (ativo) {
+  if (ativo && podeGerenciar) {
     const remarcar = el("button", "", "Reagendar");
     const cancelar = el("button", "del", "Cancelar");
     remarcar.onclick = () => {
-      caixa.replaceChildren();
+      $("cResultado").replaceChildren();
       iniciarRemarcacao(k);
     };
     cancelar.onclick = async () => {
-      caixa.replaceChildren();
+      $("cResultado").replaceChildren();
       await cancelarAgendamento(k);
     };
     acoes.append(remarcar, cancelar);
   }
   card.append(info, acoes);
-  caixa.append(card);
+  return card;
 }
 
 /* ---------- Sessão (sobrevive a recarregar a aba) ---------- */

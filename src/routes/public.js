@@ -13,6 +13,7 @@ import {
   gerarCodigo,
   inserirAgendamento,
   inserirItens,
+  listarAgendamentosPorTelefone,
   listarBarbeiros,
   listarServicos,
   upsertCliente,
@@ -287,13 +288,21 @@ export default async function rotasPublicas(app) {
     return reply.code(resultado.novo ? 201 : 200).send(agendamentoPublico(registro));
   });
 
-  // GET /api/:slug/bookings/:code?phone=81999999999
+  // GET /api/:slug/bookings?phone=81999999999 — lista os agendamentos do telefone
+  app.get("/:slug/bookings", async (req) => {
+    const tenant = req.tenant;
+    const { phone } = validar(telefoneBody, req.query ?? {});
+    const lista = listarAgendamentosPorTelefone(tenant.id, phone);
+    return { bookings: lista.map(agendamentoPublico) };
+  });
+
+  // GET /api/:slug/bookings/:code?phone=81999999999 (telefone opcional)
   app.get("/:slug/bookings/:code", async (req) => {
     const tenant = req.tenant;
     const telefone = String(req.query?.phone ?? "").replace(/\D/g, "");
     const registro = buscarAgendamento(tenant.id, req.params.code);
     if (!registro) throw naoEncontrado("Agendamento não encontrado.");
-    if (registro.customerPhone !== telefone) {
+    if (telefone && registro.customerPhone !== telefone) {
       throw new AppError(403, "forbidden", "Telefone não confere com o agendamento.");
     }
     return agendamentoPublico(registro);

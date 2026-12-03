@@ -177,6 +177,24 @@ const consultaErrada = await api(
 );
 checar("telefone errado → 403", consultaErrada.status === 403, consultaErrada);
 
+const porTelefone = await api("GET", `/api/tk-barber/bookings?phone=${TELEFONE}`);
+checar(
+  "consulta só por telefone lista o agendamento",
+  porTelefone.status === 200 &&
+    porTelefone.body.bookings.some((b) => b.code === codigo),
+  porTelefone.body,
+);
+
+const soCodigo = await api("GET", `/api/tk-barber/bookings/${codigo}`);
+checar(
+  "consulta só por código",
+  soCodigo.status === 200 && soCodigo.body.code === codigo,
+  soCodigo,
+);
+
+const telefoneInvalido = await api("GET", "/api/tk-barber/bookings?phone=123");
+checar("busca por telefone inválido → 422", telefoneInvalido.status === 422, telefoneInvalido);
+
 /* ---------- Reagendamento ---------- */
 const disp2 = await api(
   "GET",

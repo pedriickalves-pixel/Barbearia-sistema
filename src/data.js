@@ -237,6 +237,32 @@ export function listarAgendamentos(tenantId, { de, ate, status, barberId, limite
   return anexarServicos(linhas);
 }
 
+export function listarAgendamentosPorTelefone(tenantId, telefone, limite = 50) {
+  return db
+    .prepare(
+      `SELECT b.*, c.name AS customerName, c.phone AS customerPhone,
+              br.name AS barberName
+         FROM bookings b
+         JOIN customers c ON c.id = b.customer_id
+         JOIN barbers  br ON br.id = b.barber_id
+        WHERE b.tenant_id = ? AND c.phone = ?
+        ORDER BY b.date DESC, b.start_min DESC
+        LIMIT ?`,
+    )
+    .all(tenantId, telefone, limite)
+    .map((linha) => ({
+      ...linha,
+      services: db
+        .prepare(
+          `SELECT service_id AS id, name_snapshot AS name,
+                  duration_min AS durationMin, price_cents AS priceCents
+             FROM booking_services
+            WHERE booking_id = ?`,
+        )
+        .all(linha.id),
+    }));
+}
+
 export function buscarAgendamentoPorId(tenantId, id) {
   const linha = db
     .prepare(

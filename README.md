@@ -16,7 +16,7 @@ A API vive em `/api/:slug`. A barbearia é escolhida por `?barbearia=slug`
 (padrão: `tk-barber`), o que permite servir várias barbearias no mesmo app.
 
 ```bash
-node test/smoke.mjs  # 19 verificações da API pública
+node test/smoke.mjs  # 22 verificações da API pública
 node test/admin.mjs  # 44 verificações do painel (login, permissões, agenda, cadastros)
 ```
 
@@ -92,7 +92,8 @@ data/tkbarber.db             banco local (ignorado no Git)
 | GET | `/api/:slug/barbers` | equipe + expediente semanal |
 | GET | `/api/:slug/availability?date=&services=&barber=` | horários livres |
 | POST | `/api/:slug/bookings` | cria agendamento (201) |
-| GET | `/api/:slug/bookings/:code?phone=` | consulta |
+| GET | `/api/:slug/bookings/:code?phone=` | consulta por código (telefone opcional) |
+| GET | `/api/:slug/bookings?phone=` | lista os agendamentos do telefone |
 | PATCH | `/api/:slug/bookings/:code` | remarca |
 | POST | `/api/:slug/bookings/:code/cancel` | cancela |
 
@@ -155,6 +156,11 @@ duração, total em centavos e horários.
 - **Idempotência**: o mesmo `idempotencyKey` devolve o agendamento existente
   (200) em vez de duplicar.
 - **Auditoria**: criação, remarcação e cancelamento gravam em `audit_log`.
+- **Consulta do cliente**: na tela inicial, o cliente busca pelo **código ou
+  pelo WhatsApp** (um dos dois). Só o telefone lista todos os agendamentos
+  daquele número; informar o telefone junto do código libera reagendar/cancelar.
+  Isso é conveniência, não autenticação forte (o código tem 4 dígitos) — para
+  produção, considere confirmar por OTP no WhatsApp.
 
 ## Limitações atuais (próximas fases)
 
