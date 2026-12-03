@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TK BARBER · Agendamento</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">TK<span>·</span>BARBER</div>
+  <p>Seg a sáb · agendamento online · protótipo</p>
+</header>
+
+<div class="wrap">
+  <main>
+    <section class="step" id="servicos">
+      <h2><i>01</i>Serviços</h2>
+      <p class="hint">Escolha um ou mais. Somamos tempo e valor para você.</p>
+      <div class="opts" id="svcList"></div>
+    </section>
+
+    <section class="step" id="barbeiro">
+      <h2><i>02</i>Barbeiro</h2>
+      <p class="hint">Escolha um profissional ou deixe com a gente.</p>
+      <div class="opts" id="barList"></div>
+    </section>
+
+    <section class="step" id="data">
+      <h2><i>03</i>Data e horário</h2>
+      <p class="hint" id="dateHint">Escolha o dia.</p>
+      <div class="days" id="dayList"></div>
+      <div class="slots" id="slotList"></div>
+      <p class="msg" id="slotMsg"></p>
+    </section>
+
+    <section class="step" id="dados">
+      <h2><i>04</i>Seus dados</h2>
+      <label>Nome<input id="fName" autocomplete="name" placeholder="Como podemos te chamar?"></label>
+      <label>WhatsApp<input id="fPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(81) 99999-9999"></label>
+    </section>
+  </main>
+
+  <aside class="summary" id="resumo" aria-live="polite">
+    <h2>Resumo</h2>
+    <dl>
+      <dt>Serviços</dt><dd id="sSvc">—</dd>
+      <dt>Duração</dt><dd id="sDur">—</dd>
+      <dt>Barbeiro</dt><dd id="sBar">—</dd>
+      <dt>Data</dt><dd id="sDate">—</dd>
+      <dt>Horário</dt><dd id="sTime">—</dd>
+    </dl>
+    <div class="total"><span>Total</span><b id="sTotal">R$ 0</b></div>
+    <p class="err" id="formErr"></p>
+    <button class="btn" id="confirmBtn" disabled>Confirmar agendamento</button>
+    <button class="btn ghost" id="cancelEdit" hidden>Cancelar reagendamento</button>
+  </aside>
+</div>
+
+<section class="list" id="agendamentos">
+  <h2>Agendamentos da sessão</h2>
+  <p class="hint">Eles existem só nesta aba. Reagende ou cancele para testar conflitos de horário.</p>
+  <div id="bkList"></div>
+</section>
+
+<div class="bar"><div><small id="barDur">0 min</small><br><b id="barTotal">R$ 0</b></div><a href="#resumo">Resumo</a></div>
+
+<dialog id="okDlg">
+  <h2>Agendado</h2>
+  <div class="code" id="okCode"></div>
+  <p id="okText"></p>
+  <a class="btn ghost" id="okWa" target="_blank" rel="noopener" hidden>Enviar no WhatsApp</a>
+  <button class="btn" id="okClose">Fechar</button>
+</dialog>
+
+<script src="script.js"></script>
+</body>
+</html>
