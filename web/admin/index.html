@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Painel · TK BARBER</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+
+<main id="login" class="login">
+  <form id="loginForm" class="card loginCard">
+    <div class="brand">TK<span>·</span>BARBER <em>painel</em></div>
+    <h1>Entrar</h1>
+    <p class="hint">Acesso do dono, gerente ou barbeiro.</p>
+    <label>E-mail
+      <input id="email" type="email" autocomplete="username" inputmode="email" required>
+    </label>
+    <label>Senha
+      <input id="senha" type="password" autocomplete="current-password" required>
+    </label>
+    <p class="erro" id="loginErro" role="alert"></p>
+    <button class="btn" type="submit" id="loginBtn">Entrar</button>
+    <a class="site" href="/">← Voltar para o site</a>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand">TK<span>·</span>BARBER <em id="tenantNome">painel</em></div>
+    <div class="topRight">
+      <span id="usuario" class="quem"></span>
+      <a class="link" id="verSite" href="/" target="_blank" rel="noopener">Ver site</a>
+      <button class="btn ghost small" id="sair" type="button">Sair</button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="Seções do painel">
+    <button class="tab" type="button" data-tab="servicos">Serviços</button>
+    <button class="tab" type="button" data-tab="barbeiros">Barbeiros</button>
+    <button class="tab" type="button" data-tab="horarios">Horários</button>
+    <button class="tab" type="button" data-tab="loja">Loja</button>
+  </nav>
+
+  <main class="conteudo">
+
+    <!-- Serviços -->
+    <section id="view-servicos" class="view" hidden>
+      <div class="viewHead">
+        <div>
+          <h2>Serviços</h2>
+          <p class="hint">O que aparece para o cliente no site.</p>
+        </div>
+        <button class="btn" type="button" id="novoServico">+ Novo serviço</button>
+      </div>
+      <div id="listaServicos" class="lista"></div>
+      <p class="vazio" id="svcVazio" hidden>Nenhum serviço cadastrado ainda.</p>
+    </section>
+
+    <!-- Barbeiros -->
+    <section id="view-barbeiros" class="view" hidden>
+      <div class="viewHead">
+        <div>
+          <h2>Barbeiros</h2>
+          <p class="hint">Quem atende na sua barbearia.</p>
+        </div>
+        <button class="btn" type="button" id="novoBarbeiro">+ Novo barbeiro</button>
+      </div>
+      <div id="listaBarbeiros" class="lista"></div>
+      <p class="vazio" id="barVazio" hidden>Nenhum barbeiro cadastrado ainda.</p>
+    </section>
+
+    <!-- Horários -->
+    <section id="view-horarios" class="view" hidden>
+      <h2>Horários</h2>
+      <p class="hint">Escolha o barbeiro e marque os dias em que ele atende.</p>
+
+      <div id="chipsBarbeiros" class="chips"></div>
+
+      <div class="card" id="horariosBox" hidden>
+        <div class="semana" id="semana"></div>
+        <div class="acoes">
+          <button class="btn" type="button" id="salvarHorarios">Salvar expediente</button>
+          <span class="msg" id="hrMsg"></span>
+        </div>
+      </div>
+
+      <div class="card" id="folgasBox" hidden>
+        <h3>Folgas</h3>
+        <p class="hint">Dias específicos em que este barbeiro não atende.</p>
+        <form id="formFolga" class="linha">
+          <label>Data<input type="date" id="folgaData" required></label>
+          <label>Motivo (opcional)<input id="folgaMotivo" maxlength="120" placeholder="Ex.: consulta"></label>
+          <button class="btn" type="submit">Adicionar</button>
+        </form>
+        <p class="erro" id="folgaErro" role="alert"></p>
+        <div id="listaFolgas" class="lista compacta"></div>
+        <p class="vazio" id="folgaVazio" hidden>Nenhuma folga marcada.</p>
+      </div>
+    </section>
+
+    <!-- Loja -->
+    <section id="view-loja" class="view" hidden>
+      <h2>Loja</h2>
+      <p class="hint">Como a barbearia aparece para o cliente.</p>
+      <form id="formLoja" class="card grid2">
+        <label>Nome da barbearia<input id="lojaNome" required maxlength="60"></label>
+        <label>Endereço no site
+          <input id="lojaSlug" required maxlength="40" pattern="[a-z0-9]+(-[a-z0-9]+)*">
+          <small class="dica">Fica em /?barbearia=<b id="lojaSlugPreview">slug</b></small>
+        </label>
+        <label>Telefone / WhatsApp<input id="lojaFone" maxlength="30" inputmode="tel"></label>
+        <label>Endereço físico<input id="lojaEndereco" maxlength="120"></label>
+        <label>Fuso horário<select id="lojaFuso"></select></label>
+        <label>Cor de destaque<input id="lojaCor" type="color"></label>
+        <div class="acoes">
+          <button class="btn" type="submit" id="salvarLoja">Salvar</button>
+          <span class="msg" id="lojaMsg"></span>
+        </div>
+      </form>
+    </section>
+
+  </main>
+</div>
+
+<!-- Diálogo de serviço -->
+<dialog id="dlgServico">
+  <form id="formServico">
+    <h2 id="svcTitulo">Novo serviço</h2>
+    <label>Nome<input id="svcNome" required maxlength="60" placeholder="Ex.: Corte Clássico"></label>
+    <div class="grid2">
+      <label>Duração (min)<input id="svcDur" type="number" min="5" max="480" step="5" required></label>
+      <label>Preço (R$)<input id="svcPreco" type="number" min="0" max="10000" step="0.01" required></label>
+    </div>
+    <label class="check"><input type="checkbox" id="svcAtivo" checked> Ativo no site</label>
+    <p class="erro" id="svcErro" role="alert"></p>
+    <div class="acoes">
+      <button class="btn ghost" type="button" data-fechar>Cancelar</button>
+      <button class="btn" type="submit" id="svcSalvar">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Diálogo de barbeiro -->
+<dialog id="dlgBarbeiro">
+  <form id="formBarbeiro">
+    <h2 id="barTitulo">Novo barbeiro</h2>
+    <label>Nome<input id="barNome" required maxlength="60" placeholder="Ex.: Tiago"></label>
+    <label>Especialidade (opcional)<textarea id="barBio" rows="3" maxlength="200" placeholder="Ex.: corte clássico e navalha"></textarea></label>
+    <label class="check"><input type="checkbox" id="barAtivo" checked> Ativo no site</label>
+    <p class="erro" id="barErro" role="alert"></p>
+    <div class="acoes">
+      <button class="btn ghost" type="button" data-fechar>Cancelar</button>
+      <button class="btn" type="submit" id="barSalvar">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="admin.js"></script>
+</body>
+</html>

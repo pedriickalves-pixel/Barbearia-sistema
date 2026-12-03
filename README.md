@@ -16,8 +16,40 @@ A API vive em `/api/:slug`. A barbearia é escolhida por `?barbearia=slug`
 (padrão: `tk-barber`), o que permite servir várias barbearias no mesmo app.
 
 ```bash
-node test/smoke.mjs  # 19 verificações da API
+node test/smoke.mjs  # 19 verificações da API pública
+node test/admin.mjs  # 34 verificações do painel (login, permissões, cadastros)
 ```
+
+Os testes criam registros de exemplo. Rode `npm run db:reset` (com o servidor
+parado) para voltar ao estado limpo de demonstração.
+
+## Painel administrativo
+
+Acesse **`/admin`** (redireciona para `/admin/`). O painel usa sessão em
+cookie `httpOnly` + `SameSite=Lax`; o token é aleatório de 256 bits e o banco
+guarda só o hash (SHA-256). As senhas usam **scrypt** (nativo do Node).
+
+Logins de demonstração criados pelo seed:
+
+| Barbearia | E-mail | Senha | Papel |
+|---|---|---|---|
+| TK BARBER | `dono@tkbarber.com` | `tkbarber123` | dono |
+| TK BARBER | `tiago@tkbarber.com` | `tkbarber123` | barbeiro |
+| Barbearia Aurora | `dono@aurora.com` | `aurora123` | dono |
+| Barbearia Aurora | `ana@aurora.com` | `aurora123` | barbeiro |
+
+O que dá para fazer:
+
+- **Serviços**: criar, editar, ativar/desativar (não apaga de verdade —
+  agendamentos antigos guardam o snapshot de nome/preço).
+- **Barbeiros**: criar, editar, ativar/desativar.
+- **Horários**: grade semanal por barbeiro e folgas em datas específicas.
+  O barbeiro logado só vê e edita o próprio expediente.
+- **Loja**: nome, slug (`/?barbearia=slug`), telefone, endereço, fuso e cor.
+
+Permissões: `owner` e `manager` editam tudo; `barber` só o próprio
+expediente/folgas. Toda escrita exige o cabeçalho `x-tk-admin: 1` (proteção
+simples contra CSRF) e o `tenant_id` vem sempre da sessão, nunca do corpo.
 
 ## Estrutura
 
@@ -30,15 +62,20 @@ src/
   core/
     tempo.js                 datas, minutos, fuso horário
     disponibilidade.js       regra de horários livres
+    senha.js                 hash/verificação scrypt
+    sessao.js                cookie, hash do token e sessão no banco
   db/
     client.js                conexão WAL + transação IMMEDIATE
     migrate.js               runner de migrações
     migrations/001_init.sql  schema multi-tenant
-    seed.js                  TK BARBER + Barbearia Aurora
+    migrations/002_auth.sql  sessões + vínculo usuário↔barbeiro
+    seed.js                  TK BARBER + Barbearia Aurora + logins demo
     reset.js                 recria o banco (só dev)
   routes/
     public.js                API pública
+    admin.js                 login e API do painel
 web/                         frontend ligado à API (fetch)
+web/admin/                   painel (login, serviços, barbeiros, horários, loja)
 data/tkbarber.db             banco local (ignorado no Git)
 ```
 
@@ -55,6 +92,21 @@ data/tkbarber.db             banco local (ignorado no Git)
 | GET | `/api/:slug/bookings/:code?phone=` | consulta |
 | PATCH | `/api/:slug/bookings/:code` | remarca |
 | POST | `/api/:slug/bookings/:code/cancel` | cancela |
+
+### Painel (`/api/admin`)
+
+| Método | Rota | Quem |
+|---|---|---|
+| POST | `/login` | público (rate limit por IP) |
+| POST | `/logout` | sessão |
+| GET | `/me` | sessão |
+| GET | `/services` | sessão |
+| POST/PATCH/DELETE | `/services[/:id]` | dono/gerente |
+| GET | `/barbers` | sessão |
+| POST/PATCH/DELETE | `/barbers[/:id]` | dono/gerente |
+| GET/PUT | `/barbers/:id/hours` | dono/gerente ou o próprio barbeiro |
+| GET/POST/DELETE | `/barbers/:id/days-off[/:dayId]` | dono/gerente ou o próprio barbeiro |
+| GET/PATCH | `/settings` | GET: sessão · PATCH: dono/gerente |
 
 ### Criar agendamento
 
@@ -101,15 +153,15 @@ duração, total em centavos e horários.
 
 ## Limitações atuais (próximas fases)
 
-- Sem login/painel administrativo (fase 4)
 - Sem onboarding de nova barbearia (fase 5)
+- Sem convite/recuperação de senha pelo painel (fase 5)
 - Sem notificação WhatsApp/e-mail (fase 5) — o frontend tem o botão `wa.me`
 - SQLite em arquivo único: para escala maior, migrar para Postgres
 
 ## Segurança antes de publicar
 
-- [ ] Autenticação do painel com hash de senha (argon2/bcrypt) e sessão
+- [x] Autenticação do painel com hash de senha (scrypt) e sessão revogável
+- [ ] Trocar as senhas de demonstração e usar HTTPS + proxy reverso
 - [ ] Rate limit nos endpoints públicos
-- [ ] HTTPS + proxy reverso
 - [ ] Backup automático do arquivo `.db`
 - [ ] Remover `POST /bookings` sem CAPTCHA/honeypot se houver spam

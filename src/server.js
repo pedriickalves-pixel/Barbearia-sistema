@@ -1,10 +1,12 @@
 import Fastify, { LogController } from "fastify";
 import fastifyStatic from "@fastify/static";
+import fastifyCookie from "@fastify/cookie";
 import { config } from "./config.js";
 import { AppError } from "./errors.js";
 import { fecharBanco } from "./db/client.js";
 import { rodarMigracoes } from "./db/migrate.js";
 import rotasPublicas from "./routes/public.js";
+import rotasAdmin from "./routes/admin.js";
 
 const app = Fastify({
   logger: {
@@ -53,8 +55,16 @@ app.setNotFoundHandler((req, reply) => {
     .send({ error: "not_found", message: "Página não encontrada." });
 });
 
+// Cookies assinados? Não: cookie é httpOnly e o token é aleatório de 256 bits.
+await app.register(fastifyCookie);
+
 // Arquivos estáticos (frontend)
 await app.register(fastifyStatic, { root: config.webDir, prefix: "/" });
+
+// Painel: /admin (sem barra) redireciona para /admin/ para que os
+// caminhos relativos (admin.css, admin.js) funcionem.
+app.get("/admin", async (req, reply) => reply.redirect("/admin/", 302));
+app.get("/admin/", async (req, reply) => reply.sendFile("admin/index.html"));
 
 app.get("/health", async () => ({
   ok: true,
@@ -65,6 +75,9 @@ app.get("/health", async () => ({
 
 // API pública multi-tenant
 await app.register(rotasPublicas, { prefix: "/api" });
+
+// API do painel (login + cadastros)
+await app.register(rotasAdmin, { prefix: "/api/admin" });
 
 rodarMigracoes();
 

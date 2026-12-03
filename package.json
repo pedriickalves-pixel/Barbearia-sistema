@@ -10,12 +10,14 @@
     "db:migrate": "node src/db/migrate.js",
     "db:seed": "node src/db/seed.js",
     "db:reset": "node src/db/reset.js",
-    "test": "node test/smoke.mjs"
+    "test": "node test/smoke.mjs",
+    "test:admin": "node test/admin.mjs"
   },
   "engines": {
     "node": ">=24"
   },
   "dependencies": {
+    "@fastify/cookie": "^11.1.5",
     "@fastify/static": "^8.2.0",
     "better-sqlite3": "^12.4.1",
     "fastify": "^5.6.2",

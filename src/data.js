@@ -193,3 +193,239 @@ export function auditar(tenantId, actor, action, entity, entityId, payload) {
     payload ? JSON.stringify(payload) : null,
   );
 }
+
+/* =========================================================
+   Painel administrativo
+   Todas as funções recebem tenantId: é ele que define o dono
+   do registro. Nunca confie em id vindo da tela sem checar.
+   ========================================================= */
+
+/* ---------- Usuários e vínculos ---------- */
+
+export function buscarUsuarioPorEmail(email) {
+  return (
+    db
+      .prepare(
+        `SELECT id, name, email, password_hash AS passwordHash
+           FROM users
+          WHERE lower(email) = lower(?)`,
+      )
+      .get(email) ?? null
+  );
+}
+
+export function listarMemberships(userId) {
+  return db
+    .prepare(
+      `SELECT m.tenant_id AS tenantId, m.role,
+              t.slug AS tenantSlug, t.name AS tenantName
+         FROM memberships m
+         JOIN tenants t ON t.id = m.tenant_id
+        WHERE m.user_id = ? AND t.status = 'active'
+        ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END,
+                 t.id`,
+    )
+    .all(userId);
+}
+
+export function barbeiroDoUsuario(tenantId, userId) {
+  return (
+    db
+      .prepare("SELECT id, name FROM barbers WHERE tenant_id = ? AND user_id = ?")
+      .get(tenantId, userId) ?? null
+  );
+}
+
+/* ---------- Serviços ---------- */
+
+const CAMPOS_SERVICO = `id, name, duration_min AS durationMin,
+  price_cents AS priceCents, active, sort_order AS sortOrder`;
+
+export function listarServicosAdmin(tenantId) {
+  return db
+    .prepare(
+      `SELECT ${CAMPOS_SERVICO}
+         FROM services
+        WHERE tenant_id = ?
+        ORDER BY sort_order, id`,
+    )
+    .all(tenantId);
+}
+
+export function buscarServicoDoTenant(tenantId, id) {
+  return (
+    db
+      .prepare(`SELECT ${CAMPOS_SERVICO} FROM services WHERE tenant_id = ? AND id = ?`)
+      .get(tenantId, id) ?? null
+  );
+}
+
+export function criarServico(tenantId, dados) {
+  const { n } = db
+    .prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM services WHERE tenant_id = ?")
+    .get(tenantId);
+  const info = db
+    .prepare(
+      `INSERT INTO services (tenant_id, name, duration_min, price_cents, active, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      tenantId,
+      dados.name,
+      dados.durationMin,
+      dados.priceCents,
+      dados.active === false ? 0 : 1,
+      dados.sortOrder ?? n,
+    );
+  return buscarServicoDoTenant(tenantId, Number(info.lastInsertRowid));
+}
+
+export function atualizarServico(tenantId, id, dados) {
+  const atual = buscarServicoDoTenant(tenantId, id);
+  if (!atual) return null;
+  const novo = { ...atual, ...dados };
+  db.prepare(
+    `UPDATE services
+        SET name = ?, duration_min = ?, price_cents = ?, active = ?, sort_order = ?
+      WHERE tenant_id = ? AND id = ?`,
+  ).run(
+    novo.name,
+    novo.durationMin,
+    novo.priceCents,
+    novo.active ? 1 : 0,
+    novo.sortOrder,
+    tenantId,
+    id,
+  );
+  return buscarServicoDoTenant(tenantId, id);
+}
+
+/* ---------- Barbeiros ---------- */
+
+const CAMPOS_BARBEIRO = `id, name, bio, active, sort_order AS sortOrder, user_id AS userId`;
+
+export function listarBarbeirosAdmin(tenantId) {
+  return db
+    .prepare(
+      `SELECT ${CAMPOS_BARBEIRO}
+         FROM barbers
+        WHERE tenant_id = ?
+        ORDER BY sort_order, id`,
+    )
+    .all(tenantId);
+}
+
+export function buscarBarbeiroDoTenant(tenantId, id) {
+  return (
+    db
+      .prepare(`SELECT ${CAMPOS_BARBEIRO} FROM barbers WHERE tenant_id = ? AND id = ?`)
+      .get(tenantId, id) ?? null
+  );
+}
+
+export function criarBarbeiro(tenantId, dados) {
+  const { n } = db
+    .prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM barbers WHERE tenant_id = ?")
+    .get(tenantId);
+  const info = db
+    .prepare(
+      `INSERT INTO barbers (tenant_id, name, bio, active, sort_order)
+       VALUES (?, ?, ?, ?, ?)`,
+    )
+    .run(
+      tenantId,
+      dados.name,
+      dados.bio ?? null,
+      dados.active === false ? 0 : 1,
+      dados.sortOrder ?? n,
+    );
+  return buscarBarbeiroDoTenant(tenantId, Number(info.lastInsertRowid));
+}
+
+export function atualizarBarbeiro(tenantId, id, dados) {
+  const atual = buscarBarbeiroDoTenant(tenantId, id);
+  if (!atual) return null;
+  const novo = { ...atual, ...dados };
+  db.prepare(
+    `UPDATE barbers
+        SET name = ?, bio = ?, active = ?, sort_order = ?
+      WHERE tenant_id = ? AND id = ?`,
+  ).run(novo.name, novo.bio ?? null, novo.active ? 1 : 0, novo.sortOrder, tenantId, id);
+  return buscarBarbeiroDoTenant(tenantId, id);
+}
+
+/* ---------- Expediente semanal ---------- */
+
+export function horariosDoBarbeiro(tenantId, barberId) {
+  return db
+    .prepare(
+      `SELECT h.weekday, h.open_min AS openMin, h.close_min AS closeMin
+         FROM barber_hours h
+         JOIN barbers b ON b.id = h.barber_id
+        WHERE b.tenant_id = ? AND h.barber_id = ?
+        ORDER BY h.weekday`,
+    )
+    .all(tenantId, barberId);
+}
+
+export function substituirHorarios(barberId, lista) {
+  const apagar = db.prepare("DELETE FROM barber_hours WHERE barber_id = ?");
+  const inserir = db.prepare(
+    `INSERT INTO barber_hours (barber_id, weekday, open_min, close_min)
+     VALUES (?, ?, ?, ?)`,
+  );
+  apagar.run(barberId);
+  for (const h of lista) {
+    inserir.run(barberId, h.weekday, h.openMin, h.closeMin);
+  }
+}
+
+/* ---------- Folgas ---------- */
+
+export function listarFolgas(tenantId, barberId, de, ate) {
+  return db
+    .prepare(
+      `SELECT d.id, d.date, d.reason
+         FROM barber_days_off d
+         JOIN barbers b ON b.id = d.barber_id
+        WHERE b.tenant_id = ? AND d.barber_id = ?
+          AND d.date >= ? AND d.date <= ?
+        ORDER BY d.date`,
+    )
+    .all(tenantId, barberId, de, ate);
+}
+
+export function criarFolga(barberId, data, motivo) {
+  const info = db
+    .prepare("INSERT INTO barber_days_off (barber_id, date, reason) VALUES (?, ?, ?)")
+    .run(barberId, data, motivo ?? null);
+  return { id: Number(info.lastInsertRowid), date: data, reason: motivo ?? null };
+}
+
+export function apagarFolga(barberId, id) {
+  return db
+    .prepare("DELETE FROM barber_days_off WHERE barber_id = ? AND id = ?")
+    .run(barberId, id).changes > 0;
+}
+
+/* ---------- Configurações da barbearia ---------- */
+
+export function atualizarTenant(tenantId, dados) {
+  const atual = db.prepare("SELECT * FROM tenants WHERE id = ?").get(tenantId);
+  if (!atual) return null;
+  const novo = { ...atual, ...dados };
+  db.prepare(
+    `UPDATE tenants
+        SET name = ?, slug = ?, timezone = ?, phone = ?, address = ?, theme_json = ?
+      WHERE id = ?`,
+  ).run(
+    novo.name,
+    novo.slug,
+    novo.timezone,
+    novo.phone ?? null,
+    novo.address ?? null,
+    typeof novo.theme_json === "string" ? novo.theme_json : JSON.stringify(novo.theme_json ?? {}),
+    tenantId,
+  );
+  return db.prepare("SELECT * FROM tenants WHERE id = ?").get(tenantId);
+}

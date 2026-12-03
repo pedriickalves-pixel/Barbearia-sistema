@@ -1,0 +1,351 @@
+/**
+ * Teste do painel: login, permissões, catálogo, expediente e folgas.
+ * Uso: node test/admin.mjs   (servidor precisa estar rodando)
+ */
+const BASE = process.env.BASE ?? "http://127.0.0.1:3000";
+const SUFIXO = Date.now().toString(36).slice(-5);
+
+let falhas = 0;
+let total = 0;
+
+function checar(nome, condicao, extra) {
+  total++;
+  if (condicao) {
+    console.log(`  ok   ${nome}`);
+  } else {
+    falhas++;
+    console.log(`  FALHA ${nome}`);
+    if (extra !== undefined) console.log("        →", JSON.stringify(extra));
+  }
+}
+
+function extrairCookie(res) {
+  const cabecalhos = res.headers.getSetCookie?.() ?? [];
+  for (const c of cabecalhos) {
+    const m = /^tk_sessao=([^;]+)/.exec(c);
+    if (m) return `tk_sessao=${m[1]}`;
+  }
+  return null;
+}
+
+async function api(metodo, caminho, corpo, opcoes = {}) {
+  const headers = { ...(opcoes.headers ?? {}) };
+  if (corpo) headers["content-type"] = "application/json";
+  if (opcoes.cookie) headers.cookie = opcoes.cookie;
+  const res = await fetch(BASE + caminho, {
+    method: metodo,
+    headers,
+    body: corpo ? JSON.stringify(corpo) : undefined,
+  });
+  let json = null;
+  try {
+    json = await res.json();
+  } catch {
+    /* sem corpo */
+  }
+  return { status: res.status, body: json, cookie: extrairCookie(res) };
+}
+
+const admin = (metodo, caminho, corpo, cookie) =>
+  api(metodo, caminho, corpo, {
+    cookie,
+    headers: metodo !== "GET" ? { "x-tk-admin": "1" } : {},
+  });
+
+function nextWeekday(diaSemana) {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  while (d.getDay() !== diaSemana) d.setDate(d.getDate() + 1);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+console.log(`\nPainel: ${BASE}\n`);
+
+/* ---------- Login ---------- */
+const errado = await api("POST", "/api/admin/login", {
+  email: "dono@tkbarber.com",
+  password: "senha-errada",
+});
+checar("senha errada → 401", errado.status === 401, errado);
+
+const login = await api("POST", "/api/admin/login", {
+  email: "dono@tkbarber.com",
+  password: "tkbarber123",
+});
+checar(
+  "dono entra e recebe cookie",
+  login.status === 200 && !!login.cookie && login.body.role === "owner",
+  login,
+);
+const cookieDono = login.cookie;
+
+const semCookie = await api("GET", "/api/admin/me");
+checar("sem sessão → 401", semCookie.status === 401, semCookie);
+
+const me = await admin("GET", "/api/admin/me", null, cookieDono);
+checar(
+  "me devolve tenant e papel",
+  me.status === 200 && me.body.tenant.slug === "tk-barber" && me.body.role === "owner",
+  me,
+);
+
+/* ---------- Serviços ---------- */
+const lista = await admin("GET", "/api/admin/services", null, cookieDono);
+checar("lista de serviços do painel", lista.status === 200 && lista.body.services.length >= 4, lista.body);
+
+const novo = await admin(
+  "POST",
+  "/api/admin/services",
+  { name: `Teste ${SUFIXO}`, durationMin: 25, priceCents: 2000 },
+  cookieDono,
+);
+checar("cria serviço (201)", novo.status === 201 && !!novo.body.service?.id, novo);
+const servicoId = novo.body?.service?.id;
+
+const duplicado = await admin(
+  "POST",
+  "/api/admin/services",
+  { name: `Teste ${SUFIXO}`, durationMin: 25, priceCents: 2000 },
+  cookieDono,
+);
+checar("nome repetido → 409", duplicado.status === 409, duplicado);
+
+const invalido = await admin(
+  "POST",
+  "/api/admin/services",
+  { name: `Curto ${SUFIXO}`, durationMin: 1, priceCents: 2000 },
+  cookieDono,
+);
+checar("duração fora da faixa → 422", invalido.status === 422, invalido);
+
+const semCabecalho = await api("POST", "/api/admin/services", {
+  name: `SemCSRF ${SUFIXO}`,
+  durationMin: 20,
+  priceCents: 1000,
+}, { cookie: cookieDono });
+checar("mutação sem x-tk-admin → 403", semCabecalho.status === 403, semCabecalho);
+
+const desativado = await admin("DELETE", `/api/admin/services/${servicoId}`, null, cookieDono);
+checar(
+  "DELETE desativa o serviço",
+  desativado.status === 200 && desativado.body.service.active === 0,
+  desativado,
+);
+
+const publico = await api("GET", "/api/tk-barber/services");
+checar(
+  "serviço desativado some do site",
+  publico.status === 200 && !publico.body.services.some((s) => s.id === servicoId),
+  publico.body,
+);
+
+const reativado = await admin(
+  "PATCH",
+  `/api/admin/services/${servicoId}`,
+  { active: true, priceCents: 2500 },
+  cookieDono,
+);
+checar(
+  "reativa e altera preço",
+  reativado.status === 200 && reativado.body.service.active === 1 && reativado.body.service.priceCents === 2500,
+  reativado,
+);
+
+/* ---------- Barbeiros ---------- */
+const barbeiro = await admin(
+  "POST",
+  "/api/admin/barbers",
+  { name: `Barbeiro ${SUFIXO}`, bio: "Teste automatizado" },
+  cookieDono,
+);
+checar("cria barbeiro (201)", barbeiro.status === 201 && !!barbeiro.body.barber?.id, barbeiro);
+const barbeiroId = barbeiro.body?.barber?.id;
+
+const seg = nextWeekday(1);
+const ter = nextWeekday(2);
+
+const horas = await admin(
+  "PUT",
+  `/api/admin/barbers/${barbeiroId}/hours`,
+  {
+    hours: [
+      { weekday: 1, openMin: 540, closeMin: 720 },
+      { weekday: 2, openMin: 540, closeMin: 720 },
+    ],
+  },
+  cookieDono,
+);
+checar(
+  "salva expediente (seg e ter, 09–12)",
+  horas.status === 200 && horas.body.hours.length === 2,
+  horas,
+);
+
+const horaInvalida = await admin(
+  "PUT",
+  `/api/admin/barbers/${barbeiroId}/hours`,
+  { hours: [{ weekday: 3, openMin: 720, closeMin: 600 }] },
+  cookieDono,
+);
+checar("fechamento antes da abertura → 422", horaInvalida.status === 422, horaInvalida);
+
+const dispSeg = await api(
+  "GET",
+  `/api/tk-barber/availability?date=${seg}&services=${servicoId}&barber=${barbeiroId}`,
+);
+checar(
+  "agenda pública respeita o novo expediente",
+  dispSeg.status === 200 && dispSeg.body.slots.length > 0,
+  dispSeg.body,
+);
+
+const folga = await admin(
+  "POST",
+  `/api/admin/barbers/${barbeiroId}/days-off`,
+  { date: ter, reason: "Teste" },
+  cookieDono,
+);
+checar("marca folga (201)", folga.status === 201 && !!folga.body.dayOff?.id, folga);
+
+const folgaRepetida = await admin(
+  "POST",
+  `/api/admin/barbers/${barbeiroId}/days-off`,
+  { date: ter, reason: "De novo" },
+  cookieDono,
+);
+checar("folga repetida → 409", folgaRepetida.status === 409, folgaRepetida);
+
+const dispTer = await api(
+  "GET",
+  `/api/tk-barber/availability?date=${ter}&services=${servicoId}&barber=${barbeiroId}`,
+);
+checar(
+  "folga zera os horários do dia",
+  dispTer.status === 200 && dispTer.body.slots.length === 0,
+  dispTer.body,
+);
+
+const removeuFolga = await admin(
+  "DELETE",
+  `/api/admin/barbers/${barbeiroId}/days-off/${folga.body.dayOff.id}`,
+  null,
+  cookieDono,
+);
+checar("remove folga", removeuFolga.status === 200, removeuFolga);
+
+/* ---------- Papel barbeiro ---------- */
+const loginBarbeiro = await api("POST", "/api/admin/login", {
+  email: "tiago@tkbarber.com",
+  password: "tkbarber123",
+});
+checar(
+  "barbeiro entra com papel barber",
+  loginBarbeiro.status === 200 && loginBarbeiro.body.role === "barber" && loginBarbeiro.body.barber?.id === 1,
+  loginBarbeiro,
+);
+const cookieBarbeiro = loginBarbeiro.cookie;
+
+const barbeiroCriaServico = await admin(
+  "POST",
+  "/api/admin/services",
+  { name: `Proibido ${SUFIXO}`, durationMin: 20, priceCents: 1000 },
+  cookieBarbeiro,
+);
+checar("barbeiro não cria serviço → 403", barbeiroCriaServico.status === 403, barbeiroCriaServico);
+
+const barbeiroLeCatalogo = await admin("GET", "/api/admin/services", null, cookieBarbeiro);
+checar("barbeiro lê o catálogo", barbeiroLeCatalogo.status === 200, barbeiroLeCatalogo);
+
+const horarioProprio = await admin(
+  "PUT",
+  "/api/admin/barbers/1/hours",
+  { hours: [{ weekday: 1, openMin: 540, closeMin: 720 }] },
+  cookieBarbeiro,
+);
+checar("barbeiro edita o próprio expediente", horarioProprio.status === 200, horarioProprio);
+
+const horarioAlheio = await admin(
+  "PUT",
+  "/api/admin/barbers/2/hours",
+  { hours: [{ weekday: 1, openMin: 540, closeMin: 720 }] },
+  cookieBarbeiro,
+);
+checar("barbeiro não edita expediente alheio → 403", horarioAlheio.status === 403, horarioAlheio);
+
+const barbeiroEditaLoja = await admin(
+  "PATCH",
+  "/api/admin/settings",
+  { name: "Hack", slug: "hack", timezone: "America/Recife" },
+  cookieBarbeiro,
+);
+checar("barbeiro não altera a loja → 403", barbeiroEditaLoja.status === 403, barbeiroEditaLoja);
+
+/* ---------- Isolamento entre barbearias ---------- */
+const loginAurora = await api("POST", "/api/admin/login", {
+  email: "dono@aurora.com",
+  password: "aurora123",
+});
+checar("dono da Aurora entra", loginAurora.status === 200, loginAurora);
+const cookieAurora = loginAurora.cookie;
+
+const servicoDeOutro = await admin(
+  "PATCH",
+  `/api/admin/services/${servicoId}`,
+  { name: "Invadido" },
+  cookieAurora,
+);
+checar("serviço de outra barbearia → 404", servicoDeOutro.status === 404, servicoDeOutro);
+
+const barbeiroDeOutro = await admin(
+  "PUT",
+  `/api/admin/barbers/${barbeiroId}/hours`,
+  { hours: [{ weekday: 1, openMin: 540, closeMin: 600 }] },
+  cookieAurora,
+);
+checar("expediente de outra barbearia → 404", barbeiroDeOutro.status === 404, barbeiroDeOutro);
+
+/* ---------- Configurações ---------- */
+const config = await admin("GET", "/api/admin/settings", null, cookieDono);
+checar(
+  "settings devolve a loja",
+  config.status === 200 && config.body.tenant.slug === "tk-barber",
+  config,
+);
+
+const slugEmUso = await admin(
+  "PATCH",
+  "/api/admin/settings",
+  { name: "TK BARBER", slug: "barbearia-aurora", timezone: "America/Recife" },
+  cookieDono,
+);
+checar("slug de outra loja → 409", slugEmUso.status === 409, slugEmUso);
+
+const configOk = await admin(
+  "PATCH",
+  "/api/admin/settings",
+  {
+    name: "TK BARBER",
+    slug: "tk-barber",
+    timezone: "America/Recife",
+    phone: "(81) 99999-0000",
+    address: "Recife · PE",
+    theme: { accent: "#c8923a" },
+  },
+  cookieDono,
+);
+checar("salva configurações", configOk.status === 200 && configOk.body.tenant.slug === "tk-barber", configOk);
+
+/* ---------- Logout ---------- */
+const saiu = await admin("POST", "/api/admin/logout", null, cookieDono);
+checar("logout responde ok", saiu.status === 200, saiu);
+
+const depoisSaiu = await api("GET", "/api/admin/me", null, { cookie: cookieDono });
+checar("sessão revogada após logout → 401", depoisSaiu.status === 401, depoisSaiu);
+
+console.log(`\n${total - falhas}/${total} verificações passaram.`);
+if (falhas) {
+  console.log(`❌ ${falhas} falha(s).`);
+  process.exit(1);
+}
+console.log("✅ painel ok.\n");
