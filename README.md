@@ -14,10 +14,13 @@ npm run dev          # sobe em http://127.0.0.1:3000 (reinicia ao salvar)
 O frontend estático fica em `web/` e é servido na raiz.
 A API vive em `/api/:slug`. A barbearia é escolhida por `?barbearia=slug`
 (padrão: `tk-barber`), o que permite servir várias barbearias no mesmo app.
+O cabeçalho do site tem o link **Acesso ao painel**, que leva ao painel
+(`/admin/?barbearia=slug`): quem já tem sessão cai direto na agenda; quem não
+tem vê a tela de login.
 
 ```bash
 node test/smoke.mjs  # 22 verificações da API pública
-node test/admin.mjs  # 44 verificações do painel (login, permissões, agenda, cadastros)
+node test/admin.mjs  # 59 verificações do painel (login, permissões, agenda, cadastros)
 ```
 
 Os testes criam registros de exemplo. Rode `npm run db:reset` (com o servidor
@@ -29,14 +32,22 @@ Acesse **`/admin`** (redireciona para `/admin/`). O painel usa sessão em
 cookie `httpOnly` + `SameSite=Lax`; o token é aleatório de 256 bits e o banco
 guarda só o hash (SHA-256). As senhas usam **scrypt** (nativo do Node).
 
+O login pede três campos: **barbearia** (slug), **usuário ou e-mail** e
+**senha**. O usuário padrão de cada pessoa é o próprio nome, único dentro da
+barbearia; o e-mail continua funcionando como alternativa. O barbeiro só
+precisa de nome + senha — o e-mail é opcional no cadastro.
+
 Logins de demonstração criados pelo seed:
 
-| Barbearia | E-mail | Senha | Papel |
-|---|---|---|---|
-| TK BARBER | `dono@tkbarber.com` | `tkbarber123` | dono |
-| TK BARBER | `tiago@tkbarber.com` | `tkbarber123` | barbeiro |
-| Barbearia Aurora | `dono@aurora.com` | `aurora123` | dono |
-| Barbearia Aurora | `ana@aurora.com` | `aurora123` | barbeiro |
+| Barbearia | Usuário | E-mail (opcional) | Senha | Papel |
+|---|---|---|---|---|
+| TK BARBER | `Pedro Henrique` | `dono@tkbarber.com` | `tkbarber123` | dono |
+| TK BARBER | `Tiago` | `tiago@tkbarber.com` | `tkbarber123` | barbeiro |
+| Barbearia Aurora | `Dono Aurora` | `dono@aurora.com` | `aurora123` | dono |
+| Barbearia Aurora | `Ana` | `ana@aurora.com` | `aurora123` | barbeiro |
+
+No cabeçalho do painel, **Alterar senha** pede a senha atual e a nova; os
+outros dispositivos conectados são desconectados.
 
 O que dá para fazer:
 
@@ -45,10 +56,15 @@ O que dá para fazer:
   tudo; o barbeiro vê só a própria agenda.
 - **Serviços**: criar, editar, ativar/desativar (não apaga de verdade —
   agendamentos antigos guardam o snapshot de nome/preço).
-- **Barbeiros**: criar, editar, ativar/desativar.
+- **Agentes**: criar com nome, e-mail opcional e senha de acesso; editar,
+  trocar a senha (em branco mantém) e ativar/desativar.
 - **Horários**: grade semanal por barbeiro e folgas em datas específicas.
   O barbeiro logado só vê e edita o próprio expediente.
-- **Loja**: nome, slug (`/?barbearia=slug`), telefone, endereço, fuso e cor.
+- **Loja**: nome, slug (`/?barbearia=slug`), telefone, endereço, fuso, cor,
+  **logo** (PNG/JPG/WebP redimensionada no navegador para até 360 px e guardada
+  como data URL no tema) e **termo para profissionais** (padrão “Profissional”;
+  configure “Barbeiro”, “Terapeuta”, “Instrutor” etc.). Sem logo, o site mostra
+  o nome da barbearia.
 
 Permissões: `owner` e `manager` editam tudo; `barber` só o próprio
 expediente/folgas. Toda escrita exige o cabeçalho `x-tk-admin: 1` (proteção
@@ -72,13 +88,14 @@ src/
     migrate.js               runner de migrações
     migrations/001_init.sql  schema multi-tenant
     migrations/002_auth.sql  sessões + vínculo usuário↔barbeiro
+    migrations/003_login_usuario.sql  nome de usuário único por barbearia
     seed.js                  TK BARBER + Barbearia Aurora + logins demo
     reset.js                 recria o banco (só dev)
   routes/
     public.js                API pública
     admin.js                 login e API do painel
 web/                         frontend ligado à API (fetch) + consulta por código
-web/admin/                   painel (agenda, serviços, barbeiros, horários, loja)
+web/admin/                   painel (agenda, serviços, agentes, horários, loja)
 data/tkbarber.db             banco local (ignorado no Git)
 ```
 
@@ -101,9 +118,10 @@ data/tkbarber.db             banco local (ignorado no Git)
 
 | Método | Rota | Quem |
 |---|---|---|
-| POST | `/login` | público (rate limit por IP) |
+| POST | `/login` | público (barbearia + usuário/e-mail + senha; rate limit por IP) |
 | POST | `/logout` | sessão |
 | GET | `/me` | sessão |
+| POST | `/password` | sessão (exige a senha atual) |
 | GET | `/bookings?from=&to=&status=&barberId=` | sessão (barbeiro: só a própria agenda) |
 | POST | `/bookings/:id/cancel` | dono/gerente ou o barbeiro do agendamento |
 | GET | `/services` | sessão |
@@ -165,7 +183,7 @@ duração, total em centavos e horários.
 ## Limitações atuais (próximas fases)
 
 - Sem onboarding de nova barbearia (fase 5)
-- Sem convite/recuperação de senha pelo painel (fase 5)
+- Sem recuperação de senha por e-mail; a troca exige a senha atual (fase 5)
 - Sem notificação WhatsApp/e-mail (fase 5) — o frontend tem o botão `wa.me`
 - SQLite em arquivo único: para escala maior, migrar para Postgres
 

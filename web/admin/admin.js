@@ -1,12 +1,12 @@
 /* =========================================================
    Painel TK BARBER
    - login por sessão (cookie httpOnly)
-   - serviços, barbeiros, expediente semanal, folgas e loja
+   - serviços, agentes, expediente semanal, folgas e loja
    ========================================================= */
 
 const API = "/api/admin";
 const WD = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
-const PAPEL = { owner: "Dono", manager: "Gerente", barber: "Barbeiro" };
+const PAPEL = { owner: "Dono", manager: "Gerente", barber: "Agente" };
 
 const state = {
   me: null,
@@ -117,7 +117,7 @@ function mostrarLogin() {
   $("app").hidden = true;
   $("login").hidden = false;
   $("senha").value = "";
-  $("email").focus();
+  $("loginUsuario").focus();
 }
 
 async function entrar(me) {
@@ -127,6 +127,11 @@ async function entrar(me) {
   $("tenantNome").textContent = me.tenant.name;
   $("usuario").textContent = `${me.user.name} · ${PAPEL[me.role] ?? me.role}`;
   $("verSite").href = `/?barbearia=${encodeURIComponent(me.tenant.slug)}`;
+  try {
+    localStorage.setItem("tk_tenant", me.tenant.slug);
+  } catch {
+    /* armazenamento indisponível */
+  }
 
   const barbeiro = me.role === "barber";
   if (barbeiro) {
@@ -142,7 +147,7 @@ async function entrar(me) {
     trocarAba("agenda");
     if (!state.barbeiroId) {
       $("chipsBarbeiros").replaceChildren(
-        el("p", "vazio", "Sua conta ainda não está vinculada a um barbeiro. Fale com o dono."),
+        el("p", "vazio", "Sua conta ainda não está vinculada a um agente. Fale com o dono."),
       );
       $("horariosBox").hidden = true;
       $("folgasBox").hidden = true;
@@ -161,7 +166,8 @@ $("loginForm").addEventListener("submit", async (evento) => {
   $("loginErro").textContent = "";
   try {
     const me = await api("POST", "/login", {
-      email: $("email").value.trim(),
+      tenant: $("loginTenant").value.trim(),
+      login: $("loginUsuario").value.trim(),
       password: $("senha").value,
     });
     await entrar(me);
@@ -180,6 +186,44 @@ $("sair").addEventListener("click", async () => {
     /* sessão já caiu */
   }
   location.reload();
+});
+
+/* ---------- Troca de senha ---------- */
+$("abrirSenha").addEventListener("click", () => {
+  $("formSenha").reset();
+  $("senhaErro").textContent = "";
+  $("dlgSenha").showModal();
+  $("senhaAtual").focus();
+});
+
+$("formSenha").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  const atual = $("senhaAtual").value;
+  const nova = $("senhaNova").value;
+  const repetida = $("senhaNova2").value;
+
+  if (nova.length < 6) {
+    return ($("senhaErro").textContent = "A nova senha precisa ter pelo menos 6 caracteres.");
+  }
+  if (nova !== repetida) {
+    return ($("senhaErro").textContent = "A confirmação não confere com a nova senha.");
+  }
+  if (nova === atual) {
+    return ($("senhaErro").textContent = "A nova senha precisa ser diferente da atual.");
+  }
+
+  const botao = $("senhaSalvar");
+  botao.disabled = true;
+  $("senhaErro").textContent = "";
+  try {
+    await api("POST", "/password", { currentPassword: atual, newPassword: nova });
+    $("dlgSenha").close();
+    toast("Senha alterada.");
+  } catch (erro) {
+    $("senhaErro").textContent = mensagemErro(erro);
+  } finally {
+    botao.disabled = false;
+  }
 });
 
 /* ---------- Abas ---------- */
@@ -466,7 +510,13 @@ function renderBarbeiros() {
   for (const b of state.barbeiros) {
     const item = el("div", "item");
     const info = el("div", "info");
-    info.append(el("b", "", b.name), el("small", "", b.bio || "Sem especialidade informada"));
+    const emailVisivel = b.email && !b.email.endsWith("@local.invalid") ? ` · ${b.email}` : "";
+    const acesso = b.username ? `Usuário: ${b.username}${emailVisivel}` : "Sem acesso ao painel";
+    info.append(
+      el("b", "", b.name),
+      el("small", "", b.bio || "Sem especialidade informada"),
+      el("small", "", acesso),
+    );
 
     const mini = el("div", "mini");
     mini.append(el("span", `status ${b.active ? "on" : "off"}`, b.active ? "Ativo" : "Inativo"));
@@ -489,7 +539,7 @@ function renderBarbeiros() {
       try {
         await api("PATCH", `/barbers/${b.id}`, { active: !b.active });
         await carregarBarbeiros();
-        toast(b.active ? "Barbeiro desativado." : "Barbeiro reativado.");
+        toast(b.active ? "Agente desativado." : "Agente reativado.");
       } catch (erro) {
         toast(mensagemErro(erro));
       } finally {
@@ -505,9 +555,16 @@ function renderBarbeiros() {
 
 function abrirBarbeiro(barbeiro) {
   state.editandoBarbeiro = barbeiro;
-  $("barTitulo").textContent = barbeiro ? "Editar barbeiro" : "Novo barbeiro";
+  $("barTitulo").textContent = barbeiro ? "Editar agente" : "Novo agente";
   $("barNome").value = barbeiro?.name ?? "";
   $("barBio").value = barbeiro?.bio ?? "";
+  $("barEmail").value =
+    barbeiro?.email && !barbeiro.email.endsWith("@local.invalid") ? barbeiro.email : "";
+  $("barSenha").value = "";
+  $("barSenha").required = !barbeiro;
+  $("barSenhaDica").textContent = barbeiro
+    ? "Deixe em branco para manter a senha atual."
+    : "O agente entra com o nome + senha. Mínimo de 6 caracteres.";
   $("barAtivo").checked = barbeiro ? Boolean(barbeiro.active) : true;
   $("barErro").textContent = "";
   $("dlgBarbeiro").showModal();
@@ -519,13 +576,24 @@ $("novoBarbeiro").addEventListener("click", () => abrirBarbeiro(null));
 $("formBarbeiro").addEventListener("submit", async (evento) => {
   evento.preventDefault();
   const nome = $("barNome").value.trim();
-  if (nome.length < 2) return ($("barErro").textContent = "Informe o nome do barbeiro.");
+  if (nome.length < 2) return ($("barErro").textContent = "Informe o nome do agente.");
+
+  const senha = $("barSenha").value;
+  if (!state.editandoBarbeiro && senha.length < 6) {
+    return ($("barErro").textContent = "Informe uma senha de acesso com pelo menos 6 caracteres.");
+  }
+  if (senha && senha.length < 6) {
+    return ($("barErro").textContent = "A senha precisa ter pelo menos 6 caracteres.");
+  }
 
   const dados = {
     name: nome,
     bio: $("barBio").value.trim() || null,
     active: $("barAtivo").checked,
   };
+  const email = $("barEmail").value.trim();
+  if (email) dados.email = email;
+  if (senha) dados.password = senha;
 
   const botao = $("barSalvar");
   botao.disabled = true;
@@ -538,7 +606,7 @@ $("formBarbeiro").addEventListener("submit", async (evento) => {
     }
     $("dlgBarbeiro").close();
     await carregarBarbeiros();
-    toast("Barbeiro salvo.");
+    toast("Agente salvo.");
   } catch (erro) {
     $("barErro").textContent = mensagemErro(erro);
   } finally {
@@ -562,8 +630,8 @@ function renderChips() {
         "p",
         "vazio",
         state.me?.role === "barber"
-          ? "Sua conta ainda não está vinculada a um barbeiro."
-          : "Cadastre um barbeiro para definir horários.",
+          ? "Sua conta ainda não está vinculada a um agente."
+          : "Cadastre um agente para definir horários.",
       ),
     );
     $("horariosBox").hidden = true;
@@ -745,6 +813,63 @@ const FUSOS = [
   "America/Rio_Branco",
 ];
 
+let logoAtual = null;
+
+function mostrarLogo(dataUrl) {
+  logoAtual = dataUrl || null;
+  const img = $("logoPreview");
+  const vazio = $("logoVazio");
+  if (logoAtual) {
+    img.src = logoAtual;
+    img.hidden = false;
+    vazio.hidden = true;
+    $("removerLogo").hidden = false;
+  } else {
+    img.removeAttribute("src");
+    img.hidden = true;
+    vazio.hidden = false;
+    $("removerLogo").hidden = true;
+  }
+}
+
+/**
+ * Redimensiona a imagem no próprio navegador antes de enviar.
+ * Logos são exibidas pequenas no site, então 360px no maior lado basta.
+ */
+function redimensionarLogo(arquivo, max = 360) {
+  return new Promise((resolve, reject) => {
+    if (!/^image\/(png|jpeg|webp)$/.test(arquivo.type)) {
+      return reject(new Error("Use uma imagem PNG, JPG ou WebP."));
+    }
+    if (arquivo.size > 8 * 1024 * 1024) {
+      return reject(new Error("Imagem muito grande. Envie um arquivo de até 8 MB."));
+    }
+
+    const url = URL.createObjectURL(arquivo);
+    const imagem = new Image();
+    imagem.onload = () => {
+      URL.revokeObjectURL(url);
+      const escala = Math.min(1, max / Math.max(imagem.width, imagem.height));
+      const largura = Math.max(1, Math.round(imagem.width * escala));
+      const altura = Math.max(1, Math.round(imagem.height * escala));
+      const canvas = document.createElement("canvas");
+      canvas.width = largura;
+      canvas.height = altura;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return reject(new Error("Não foi possível processar a imagem."));
+      ctx.drawImage(imagem, 0, 0, largura, altura);
+      let dados = canvas.toDataURL("image/webp", 0.85);
+      if (!dados.startsWith("data:image/webp")) dados = canvas.toDataURL("image/png");
+      resolve(dados);
+    };
+    imagem.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Não foi possível ler a imagem."));
+    };
+    imagem.src = url;
+  });
+}
+
 async function carregarLoja() {
   const { tenant } = await api("GET", "/settings");
   const select = $("lojaFuso");
@@ -762,7 +887,41 @@ async function carregarLoja() {
   $("lojaEndereco").value = tenant.address || "";
   select.value = FUSOS.includes(tenant.timezone) ? tenant.timezone : FUSOS[0];
   $("lojaCor").value = tenant.theme?.accent || "#c8923a";
+  $("lojaTermo").value = tenant.theme?.agentLabel || "Profissional";
+  mostrarLogo(tenant.theme?.logo);
+  $("logoDica").textContent = "PNG, JPG ou WebP. A imagem é redimensionada automaticamente.";
 }
+
+function escolherArquivoLogo() {
+  $("logoArquivo").click();
+}
+
+$("escolherLogo").addEventListener("click", escolherArquivoLogo);
+$("logoBox").addEventListener("click", escolherArquivoLogo);
+$("logoBox").addEventListener("keydown", (evento) => {
+  if (evento.key === "Enter" || evento.key === " ") {
+    evento.preventDefault();
+    escolherArquivoLogo();
+  }
+});
+
+$("logoArquivo").addEventListener("change", async (evento) => {
+  const arquivo = evento.target.files?.[0];
+  evento.target.value = "";
+  if (!arquivo) return;
+  $("logoDica").textContent = "Redimensionando…";
+  try {
+    mostrarLogo(await redimensionarLogo(arquivo));
+    $("logoDica").textContent = "Logo pronta. Clique em Salvar para publicar.";
+  } catch (erro) {
+    $("logoDica").textContent = erro.message;
+  }
+});
+
+$("removerLogo").addEventListener("click", () => {
+  mostrarLogo(null);
+  $("logoDica").textContent = "Logo removida. Clique em Salvar para confirmar.";
+});
 
 $("lojaSlug").addEventListener("input", () => {
   $("lojaSlugPreview").textContent = $("lojaSlug").value || "slug";
@@ -780,13 +939,18 @@ $("formLoja").addEventListener("submit", async (evento) => {
       timezone: $("lojaFuso").value,
       phone: $("lojaFone").value.trim() || null,
       address: $("lojaEndereco").value.trim() || null,
-      theme: { accent: $("lojaCor").value },
+      theme: {
+        accent: $("lojaCor").value,
+        agentLabel: $("lojaTermo").value.trim() || null,
+        logo: logoAtual,
+      },
     });
 
     $("tenantNome").textContent = tenant.name;
     $("verSite").href = `/?barbearia=${encodeURIComponent(tenant.slug)}`;
     state.me.tenant.slug = tenant.slug;
     state.me.tenant.name = tenant.name;
+    mostrarLogo(tenant.theme?.logo);
     $("lojaMsg").textContent = "Salvo.";
     toast("Loja atualizada.");
   } catch (erro) {
@@ -804,6 +968,14 @@ for (const botao of document.querySelectorAll("[data-fechar]")) {
 /* ---------- Início ---------- */
 (async function iniciar() {
   $("folgaData").min = hojeISO();
+  const params = new URLSearchParams(location.search);
+  let slugSalvo = null;
+  try {
+    slugSalvo = localStorage.getItem("tk_tenant");
+  } catch {
+    /* armazenamento indisponível */
+  }
+  $("loginTenant").value = params.get("barbearia") || slugSalvo || "";
   try {
     const me = await api("GET", "/me");
     await entrar(me);

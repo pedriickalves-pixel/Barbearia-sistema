@@ -74,6 +74,16 @@ function temaDoTenant(tenant) {
   } catch {
     tema = {};
   }
+  // Defesa extra: só devolve logo em formato de imagem raster confiável.
+  if (
+    typeof tema.logo !== "string" ||
+    !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(tema.logo)
+  ) {
+    delete tema.logo;
+  }
+  if (typeof tema.agentLabel !== "string" || tema.agentLabel.length > 24) {
+    delete tema.agentLabel;
+  }
   return tema;
 }
 

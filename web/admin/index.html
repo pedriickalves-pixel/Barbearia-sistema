@@ -14,9 +14,12 @@
   <form id="loginForm" class="card loginCard">
     <div class="brand">TK<span>·</span>BARBER <em>painel</em></div>
     <h1>Entrar</h1>
-    <p class="hint">Acesso do dono, gerente ou barbeiro.</p>
-    <label>E-mail
-      <input id="email" type="email" autocomplete="username" inputmode="email" required>
+    <p class="hint">Acesso do dono, gerente ou agente.</p>
+    <label>Barbearia
+      <input id="loginTenant" type="text" autocomplete="organization" placeholder="ex.: tk-barber" required>
+    </label>
+    <label>Usuário ou e-mail
+      <input id="loginUsuario" type="text" autocomplete="username" required>
     </label>
     <label>Senha
       <input id="senha" type="password" autocomplete="current-password" required>
@@ -32,6 +35,7 @@
     <div class="brand">TK<span>·</span>BARBER <em id="tenantNome">painel</em></div>
     <div class="topRight">
       <span id="usuario" class="quem"></span>
+      <button class="btn ghost small" id="abrirSenha" type="button">Alterar senha</button>
       <a class="link" id="verSite" href="/" target="_blank" rel="noopener">Ver site</a>
       <button class="btn ghost small" id="sair" type="button">Sair</button>
     </div>
@@ -40,7 +44,7 @@
   <nav class="tabs" id="tabs" aria-label="Seções do painel">
     <button class="tab" type="button" data-tab="agenda">Agenda</button>
     <button class="tab" type="button" data-tab="servicos">Serviços</button>
-    <button class="tab" type="button" data-tab="barbeiros">Barbeiros</button>
+    <button class="tab" type="button" data-tab="barbeiros">Agentes</button>
     <button class="tab" type="button" data-tab="horarios">Horários</button>
     <button class="tab" type="button" data-tab="loja">Loja</button>
   </nav>
@@ -52,7 +56,7 @@
       <div class="viewHead">
         <div>
           <h2>Agenda</h2>
-          <p class="hint">Quem marcou, para quando e com qual barbeiro.</p>
+          <p class="hint">Quem marcou, para quando e com qual agente.</p>
         </div>
         <button class="btn ghost small" type="button" id="agAtualizar">Atualizar</button>
       </div>
@@ -73,7 +77,7 @@
             <option value="cancelled">Cancelados</option>
           </select>
         </label>
-        <label id="agBarbeiroBox" hidden>Barbeiro
+        <label id="agBarbeiroBox" hidden>Agente
           <select id="agBarbeiro"><option value="">Todos</option></select>
         </label>
       </div>
@@ -100,19 +104,19 @@
     <section id="view-barbeiros" class="view" hidden>
       <div class="viewHead">
         <div>
-          <h2>Barbeiros</h2>
-          <p class="hint">Quem atende na sua barbearia.</p>
+          <h2>Agentes</h2>
+          <p class="hint">Quem atende pela sua empresa.</p>
         </div>
-        <button class="btn" type="button" id="novoBarbeiro">+ Novo barbeiro</button>
+        <button class="btn" type="button" id="novoBarbeiro">+ Novo agente</button>
       </div>
       <div id="listaBarbeiros" class="lista"></div>
-      <p class="vazio" id="barVazio" hidden>Nenhum barbeiro cadastrado ainda.</p>
+      <p class="vazio" id="barVazio" hidden>Nenhum agente cadastrado ainda.</p>
     </section>
 
     <!-- Horários -->
     <section id="view-horarios" class="view" hidden>
       <h2>Horários</h2>
-      <p class="hint">Escolha o barbeiro e marque os dias em que ele atende.</p>
+      <p class="hint">Escolha o agente e marque os dias em que ele atende.</p>
 
       <div id="chipsBarbeiros" class="chips"></div>
 
@@ -126,7 +130,7 @@
 
       <div class="card" id="folgasBox" hidden>
         <h3>Folgas</h3>
-        <p class="hint">Dias específicos em que este barbeiro não atende.</p>
+        <p class="hint">Dias específicos em que este agente não atende.</p>
         <form id="formFolga" class="linha">
           <label>Data<input type="date" id="folgaData" required></label>
           <label>Motivo (opcional)<input id="folgaMotivo" maxlength="120" placeholder="Ex.: consulta"></label>
@@ -143,6 +147,19 @@
       <h2>Loja</h2>
       <p class="hint">Como a barbearia aparece para o cliente.</p>
       <form id="formLoja" class="card grid2">
+        <div class="logoField">
+          <span class="logoLabel">Logo da barbearia</span>
+          <div class="logoBox" id="logoBox" role="button" tabindex="0" aria-label="Escolher logo">
+            <span class="logoVazio" id="logoVazio">insira sua logo no painel administrativo</span>
+            <img id="logoPreview" alt="Prévia da logo" hidden>
+          </div>
+          <input id="logoArquivo" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+          <div class="acoes">
+            <button class="btn ghost small" type="button" id="escolherLogo">Escolher imagem</button>
+            <button class="btn ghost small" type="button" id="removerLogo" hidden>Remover logo</button>
+            <small class="dica" id="logoDica">PNG, JPG ou WebP. A imagem é redimensionada automaticamente.</small>
+          </div>
+        </div>
         <label>Nome da barbearia<input id="lojaNome" required maxlength="60"></label>
         <label>Endereço no site
           <input id="lojaSlug" required maxlength="40" pattern="[a-z0-9]+(-[a-z0-9]+)*">
@@ -151,6 +168,10 @@
         <label>Telefone / WhatsApp<input id="lojaFone" maxlength="30" inputmode="tel"></label>
         <label>Endereço físico<input id="lojaEndereco" maxlength="120"></label>
         <label>Fuso horário<select id="lojaFuso"></select></label>
+        <label>Termo para profissionais
+          <input id="lojaTermo" maxlength="24" placeholder="Profissional">
+          <small class="dica">Ex.: Barbeiro, Terapeuta, Instrutor. Deixe em branco para “Profissional”.</small>
+        </label>
         <label>Cor de destaque<input id="lojaCor" type="color"></label>
         <div class="acoes">
           <button class="btn" type="submit" id="salvarLoja">Salvar</button>
@@ -183,14 +204,33 @@
 <!-- Diálogo de barbeiro -->
 <dialog id="dlgBarbeiro">
   <form id="formBarbeiro">
-    <h2 id="barTitulo">Novo barbeiro</h2>
+    <h2 id="barTitulo">Novo agente</h2>
     <label>Nome<input id="barNome" required maxlength="60" placeholder="Ex.: Tiago"></label>
+    <label>E-mail de acesso (opcional)<input id="barEmail" type="email" maxlength="120" autocomplete="off" placeholder="agente@exemplo.com"></label>
+    <label>Senha de acesso<input id="barSenha" type="password" minlength="6" maxlength="200" autocomplete="new-password"></label>
+    <small class="dica" id="barSenhaDica">O agente entra com o nome + senha.</small>
     <label>Especialidade (opcional)<textarea id="barBio" rows="3" maxlength="200" placeholder="Ex.: corte clássico e navalha"></textarea></label>
     <label class="check"><input type="checkbox" id="barAtivo" checked> Ativo no site</label>
     <p class="erro" id="barErro" role="alert"></p>
     <div class="acoes">
       <button class="btn ghost" type="button" data-fechar>Cancelar</button>
       <button class="btn" type="submit" id="barSalvar">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Diálogo de troca de senha -->
+<dialog id="dlgSenha">
+  <form id="formSenha">
+    <h2>Alterar minha senha</h2>
+    <p class="hint">Confirme com a senha atual. Os outros dispositivos serão desconectados.</p>
+    <label>Senha atual<input id="senhaAtual" type="password" autocomplete="current-password" required></label>
+    <label>Nova senha<input id="senhaNova" type="password" minlength="6" maxlength="200" autocomplete="new-password" required></label>
+    <label>Repita a nova senha<input id="senhaNova2" type="password" minlength="6" maxlength="200" autocomplete="new-password" required></label>
+    <p class="erro" id="senhaErro" role="alert"></p>
+    <div class="acoes">
+      <button class="btn ghost" type="button" data-fechar>Cancelar</button>
+      <button class="btn" type="submit" id="senhaSalvar">Salvar</button>
     </div>
   </form>
 </dialog>

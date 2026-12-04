@@ -28,6 +28,20 @@ let bookings = []; // agendamentos desta sessão/aba
 
 /* ---------- Utilidades ---------- */
 const $ = (id) => document.getElementById(id);
+let termoProfissional = "Profissional";
+const termo = () => termoProfissional || "Profissional";
+const termoMin = () => {
+  const t = termo();
+  return t.charAt(0).toLowerCase() + t.slice(1);
+};
+function aplicarTermo() {
+  const rotulo = $("rotuloProfissional");
+  if (rotulo) rotulo.textContent = termo();
+  const dica = $("dicaProfissional");
+  if (dica) dica.textContent = `Escolha um ${termoMin()} ou deixe com a gente.`;
+  const coluna = $("dtProfissional");
+  if (coluna) coluna.textContent = termo();
+}
 const el = (tag, cls, texto) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -119,10 +133,20 @@ function aplicarTema(tema = {}) {
   if (tema.bg) raiz.setProperty("--bg", tema.bg);
 }
 
-function renderMarca(nome) {
-  const alvo = document.querySelector(".brand");
+function renderMarca(nome, logo) {
+  const alvo = document.getElementById("marca") ?? document.querySelector(".brand");
   if (!alvo) return;
   alvo.replaceChildren();
+  if (logo) {
+    const img = document.createElement("img");
+    img.className = "logoMarca";
+    img.src = logo;
+    img.alt = nome;
+    alvo.classList.add("comLogo");
+    alvo.append(img);
+    return;
+  }
+  alvo.classList.remove("comLogo");
   const partes = String(nome).trim().split(/\s+/);
   partes.forEach((parte, i) => {
     if (i) alvo.append(el("span", "", "·"));
@@ -163,7 +187,7 @@ function renderBarbeiros() {
 
   const qualquer = {
     id: "any",
-    name: "Qualquer barbeiro",
+    name: `Qualquer ${termoMin()}`,
     bio: "O primeiro horário livre vale",
     ini: "TK",
     dias: "Equipe completa",
@@ -242,7 +266,7 @@ function renderHorarios() {
   }
   if (!state.slots.length) {
     msg.textContent =
-      "Sem horários neste dia para essa duração. Tente outro dia ou barbeiro.";
+      `Sem horários neste dia para essa duração. Tente outro dia ou ${termoMin()}.`;
     return;
   }
   for (const slot of state.slots) {
@@ -300,7 +324,7 @@ function renderAgendamentos() {
         "",
         `${k.services.map((s) => s.name).join(" + ")} · ${k.durationMin} min · ${brl(k.totalCents)}`,
       ),
-      el("p", "", `Barbeiro: ${k.barber.name} · ${k.customer.name} · ${k.customer.phone}`),
+      el("p", "", `${termo()}: ${k.barber.name} · ${k.customer.name} · ${k.customer.phone}`),
     );
     const acoes = el("div", "acts");
     const remarcar = el("button", "", "Reagendar");
@@ -570,7 +594,7 @@ function cardConsulta(k, podeGerenciar) {
       "",
       `${k.services.map((s) => s.name).join(" + ")} · ${k.durationMin} min · ${brl(k.totalCents)}`,
     ),
-    el("p", "", `Barbeiro: ${k.barber.name} · ${k.customer.name}`),
+    el("p", "", `${termo()}: ${k.barber.name} · ${k.customer.name}`),
     el("p", "", ativo ? "Confirmado" : "Cancelado"),
   );
 
@@ -658,11 +682,20 @@ async function iniciar() {
     state.tenant = tenant;
     state.services = servicos.services;
     state.barbers = barbeiros.barbers;
+    termoProfissional = String(tenant.theme?.agentLabel || "Profissional").trim() || "Profissional";
+    aplicarTermo();
 
     document.title = `${tenant.name} · Agendamento`;
-    renderMarca(tenant.name);
+    renderMarca(tenant.name, tenant.theme?.logo);
+    const marca = $("marca");
+    if (marca) marca.href = `/?barbearia=${encodeURIComponent(tenant.slug)}`;
     const subtitulo = document.querySelector(".top p");
     if (subtitulo) subtitulo.textContent = "Agendamento online";
+    const linkAdmin = $("linkAdmin");
+    if (linkAdmin) {
+      linkAdmin.href = `/admin/?barbearia=${encodeURIComponent(tenant.slug)}`;
+      linkAdmin.textContent = "Acesso ao painel";
+    }
     aplicarTema(tenant.theme);
 
     refresh();

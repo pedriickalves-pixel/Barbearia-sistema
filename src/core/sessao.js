@@ -51,6 +51,15 @@ export function apagarSessao(token) {
   db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(hashToken(token));
 }
 
+/** Troca de senha revoga os outros dispositivos, mantendo a sessão atual. */
+export function apagarOutrasSessoes(userId, tokenAtual) {
+  if (!tokenAtual) return;
+  db.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?").run(
+    userId,
+    hashToken(tokenAtual),
+  );
+}
+
 /** Usuário pode trocar de barbearia sem novo login (quando tem mais de um vínculo). */
 export function trocarTenantDaSessao(token, tenantId) {
   if (!token) return false;

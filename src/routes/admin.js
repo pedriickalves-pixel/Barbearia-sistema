@@ -1,21 +1,31 @@
 import { z } from "zod";
 import { AppError, conflito, invalido, naoEncontrado, validar } from "../errors.js";
 import { config } from "../config.js";
-import { COOKIE_SESSAO, DIAS_SESSAO, apagarSessao, buscarSessao, criarSessao } from "../core/sessao.js";
-import { conferirSenha } from "../core/senha.js";
+import {
+  COOKIE_SESSAO,
+  DIAS_SESSAO,
+  apagarOutrasSessoes,
+  apagarSessao,
+  buscarSessao,
+  criarSessao,
+} from "../core/sessao.js";
+import { conferirSenha, hashSenha } from "../core/senha.js";
 import { agoraNoFuso, dataValida, hhmm, somarDias } from "../core/tempo.js";
 import {
   apagarFolga,
   atualizarBarbeiro,
+  atualizarSenhaUsuario,
   atualizarServico,
   atualizarTenant,
   auditar,
   barbeiroDoUsuario,
   buscarAgendamentoPorId,
   buscarBarbeiroDoTenant,
+  buscarLoginDoTenant,
   buscarServicoDoTenant,
   buscarTenantPorSlug,
   buscarUsuarioPorEmail,
+  buscarUsuarioPorId,
   cancelarAgendamento,
   criarBarbeiro,
   criarFolga,
@@ -36,9 +46,26 @@ const gerente = (sessao) => GESTORES.has(sessao.role);
 
 /* ---------- Schemas ---------- */
 
-const loginSchema = z.object({
-  email: z.string().trim().email("Informe um e-mail válido."),
-  password: z.string().min(1, "Informe a senha.").max(200),
+const loginSchema = z
+  .object({
+    // Slug da barbearia. Sem ele, o login só funciona por e-mail (compatibilidade).
+    tenant: z.string().trim().min(1).max(40).optional(),
+    slug: z.string().trim().min(1).max(40).optional(),
+    // Nome de usuário (preferido) ou e-mail.
+    login: z.string().trim().min(1).max(200).optional(),
+    email: z.string().trim().min(1).max(200).optional(),
+    password: z.string().min(1, "Informe a senha.").max(200),
+  })
+  .refine((d) => d.login || d.email, {
+    message: "Informe o usuário ou o e-mail.",
+  });
+
+const trocarSenhaSchema = z.object({
+  currentPassword: z.string().min(1, "Informe a senha atual.").max(200),
+  newPassword: z
+    .string()
+    .min(6, "A nova senha precisa ter pelo menos 6 caracteres.")
+    .max(200, "A nova senha é muito longa."),
 });
 
 const servicoSchema = z.object({
@@ -50,12 +77,28 @@ const servicoSchema = z.object({
 });
 const servicoPatchSchema = servicoSchema.partial();
 
+const emailSchema = z
+  .string()
+  .trim()
+  .max(120, "E-mail muito longo.")
+  .refine((v) => v === "" || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v), "Informe um e-mail válido.")
+  .nullable()
+  .optional();
+
+const senhaSchema = z
+  .string()
+  .min(6, "A senha precisa ter pelo menos 6 caracteres.")
+  .max(200, "A senha é muito longa.");
+
 const barbeiroSchema = z.object({
   name: z.string().trim().min(2, "Nome muito curto.").max(60, "Nome muito longo."),
   bio: z.string().trim().max(200, "Bio muito longa.").nullable().optional(),
+  email: emailSchema,
+  password: senhaSchema.optional(),
   active: z.boolean().optional(),
   sortOrder: z.number().int().min(0).max(9999).optional(),
 });
+const barbeiroNovoSchema = barbeiroSchema.extend({ password: senhaSchema });
 const barbeiroPatchSchema = barbeiroSchema.partial();
 
 const horaSchema = z
@@ -74,6 +117,16 @@ const folgaSchema = z.object({
   reason: z.string().trim().max(120).nullable().optional(),
 });
 
+const logoSchema = z
+  .string()
+  .max(900_000, "Logo muito grande.")
+  .regex(
+    /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/,
+    "Formato de logo inválido.",
+  )
+  .nullable()
+  .optional();
+
 const configSchema = z.object({
   name: z.string().trim().min(2).max(60),
   slug: z
@@ -91,6 +144,14 @@ const configSchema = z.object({
       accent: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida.").optional(),
       accentInk: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida.").optional(),
       bg: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida.").optional(),
+      agentLabel: z
+        .string()
+        .trim()
+        .min(2, "Termo muito curto.")
+        .max(24, "Termo muito longo.")
+        .nullable()
+        .optional(),
+      logo: logoSchema,
     })
     .optional(),
 });
@@ -121,7 +182,12 @@ async function exigirSessao(req) {
 function sessaoPublica(s) {
   const barbeiro = s.role === "barber" ? barbeiroDoUsuario(s.tenantId, s.userId) : null;
   return {
-    user: { id: s.userId, name: s.userName, email: s.email },
+    user: {
+      id: s.userId,
+      name: s.userName,
+      // Barbeiro sem e-mail tem um endereço interno; não vale expor na tela.
+      email: s.email?.endsWith("@local.invalid") ? null : s.email,
+    },
     tenant: {
       id: s.tenantId,
       slug: s.tenantSlug,
@@ -149,7 +215,7 @@ function barbeiroAcessivel(req, barberId) {
 
 function carregarBarbeiro(req, id) {
   const barbeiro = buscarBarbeiroDoTenant(req.sessao.tenantId, Number(id));
-  if (!barbeiro) throw naoEncontrado("Barbeiro não encontrado.");
+  if (!barbeiro) throw naoEncontrado("Agente não encontrado.");
   return barbeiro;
 }
 
@@ -216,18 +282,32 @@ export default async function rotasAdmin(app) {
     verificarLimite(req.ip);
     const body = validar(loginSchema, req.body);
 
-    const usuario = buscarUsuarioPorEmail(body.email);
-    if (!usuario || !conferirSenha(body.password, usuario.passwordHash)) {
+    const identificador = body.login ?? body.email;
+    const tenantSlug = body.tenant ?? body.slug;
+    let usuario = null;
+    let escolhida = null;
+
+    if (tenantSlug) {
+      // Login por nome (ou e-mail) dentro da barbearia informada.
+      const login = buscarLoginDoTenant(tenantSlug, identificador);
+      if (login) {
+        usuario = { id: login.userId, passwordHash: login.passwordHash };
+        escolhida = { tenantId: login.tenantId };
+      }
+    } else {
+      // Compatibilidade: login antigo por e-mail, sem informar a barbearia.
+      usuario = buscarUsuarioPorEmail(identificador);
+      if (usuario) {
+        const memberships = listarMemberships(usuario.id);
+        if (memberships.length) escolhida = memberships[0];
+      }
+    }
+
+    if (!usuario || !escolhida || !conferirSenha(body.password, usuario.passwordHash)) {
       anotarFalha(req.ip);
-      throw new AppError(401, "invalid_credentials", "E-mail ou senha incorretos.");
+      throw new AppError(401, "invalid_credentials", "Usuário ou senha incorretos.");
     }
 
-    const memberships = listarMemberships(usuario.id);
-    if (!memberships.length) {
-      throw new AppError(403, "no_tenant", "Sua conta não está ligada a nenhuma barbearia.");
-    }
-
-    const escolhida = memberships[0]; // dono/gerente têm prioridade na ordenação
     const token = criarSessao(usuario.id, escolhida.tenantId);
     tentativas.delete(req.ip);
 
@@ -259,6 +339,31 @@ export default async function rotasAdmin(app) {
     });
 
   rota("GET", "/me", async (req) => sessaoPublica(req.sessao));
+
+  /* ----- Minha conta ----- */
+
+  rota("POST", "/password", async (req) => {
+    const body = validar(trocarSenhaSchema, req.body);
+    const usuario = buscarUsuarioPorId(req.sessao.userId);
+    if (!usuario || !conferirSenha(body.currentPassword, usuario.passwordHash)) {
+      throw new AppError(403, "invalid_password", "Senha atual incorreta.");
+    }
+    if (body.currentPassword === body.newPassword) {
+      throw invalido("A nova senha precisa ser diferente da atual.");
+    }
+
+    atualizarSenhaUsuario(req.sessao.userId, hashSenha(body.newPassword));
+    // Segurança: derruba os outros dispositivos, mantém esta sessão.
+    apagarOutrasSessoes(req.sessao.userId, tokenDoCookie(req));
+    auditar(
+      req.sessao.tenantId,
+      `${req.sessao.role}:${req.sessao.email}`,
+      "user.password",
+      "user",
+      req.sessao.userId,
+    );
+    return { ok: true };
+  });
 
   /* ----- Agenda ----- */
 
@@ -382,12 +487,12 @@ export default async function rotasAdmin(app) {
 
   rota("POST", "/barbers", async (req, reply) => {
     exigirGerente(req);
-    const body = validar(barbeiroSchema, req.body);
+    const body = validar(barbeiroNovoSchema, req.body);
     let barbeiro;
     try {
       barbeiro = criarBarbeiro(req.sessao.tenantId, body);
     } catch (erro) {
-      traduzirUnico(erro, "Já existe um barbeiro com esse nome.");
+      traduzirUnico(erro, "Já existe um agente com esse nome ou e-mail.");
     }
     auditar(req.sessao.tenantId, `${req.sessao.role}:${req.sessao.email}`, "barber.create", "barber", barbeiro.id, body);
     return reply.code(201).send({ barber: barbeiro });
@@ -401,7 +506,7 @@ export default async function rotasAdmin(app) {
     try {
       barbeiro = atualizarBarbeiro(req.sessao.tenantId, atual.id, dados);
     } catch (erro) {
-      traduzirUnico(erro, "Já existe um barbeiro com esse nome.");
+      traduzirUnico(erro, "Já existe um agente com esse nome ou e-mail.");
     }
     auditar(req.sessao.tenantId, `${req.sessao.role}:${req.sessao.email}`, "barber.update", "barber", atual.id, dados);
     return { barber: barbeiro };

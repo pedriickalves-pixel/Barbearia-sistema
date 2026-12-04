@@ -166,10 +166,19 @@ checar(
 const barbeiro = await admin(
   "POST",
   "/api/admin/barbers",
-  { name: `Barbeiro ${SUFIXO}`, bio: "Teste automatizado" },
+  {
+    name: `Barbeiro ${SUFIXO}`,
+    bio: "Teste automatizado",
+    email: `barbeiro-${SUFIXO}@teste.com`,
+    password: "barbeiro123",
+  },
   cookieDono,
 );
-checar("cria barbeiro (201)", barbeiro.status === 201 && !!barbeiro.body.barber?.id, barbeiro);
+checar(
+  "cria barbeiro com login (201)",
+  barbeiro.status === 201 && !!barbeiro.body.barber?.id && barbeiro.body.barber?.username,
+  barbeiro,
+);
 const barbeiroId = barbeiro.body?.barber?.id;
 
 const seg = nextWeekday(1);
@@ -255,6 +264,115 @@ checar(
   loginBarbeiro,
 );
 const cookieBarbeiro = loginBarbeiro.cookie;
+
+/* ---------- Login por nome + troca de senha ---------- */
+const loginDonoNome = await api("POST", "/api/admin/login", {
+  tenant: "tk-barber",
+  login: "Pedro Henrique",
+  password: "tkbarber123",
+});
+checar(
+  "dono entra com nome + barbearia",
+  loginDonoNome.status === 200 && loginDonoNome.body.role === "owner",
+  loginDonoNome,
+);
+
+const loginPorNome = await api("POST", "/api/admin/login", {
+  tenant: "tk-barber",
+  login: `Barbeiro ${SUFIXO}`,
+  password: "barbeiro123",
+});
+checar(
+  "barbeiro entra com nome + barbearia",
+  loginPorNome.status === 200 &&
+    loginPorNome.body.role === "barber" &&
+    loginPorNome.body.barber?.id === barbeiroId,
+  loginPorNome,
+);
+const cookieTeste = loginPorNome.cookie;
+
+const tenantErrado = await api("POST", "/api/admin/login", {
+  tenant: "barbearia-aurora",
+  login: `Barbeiro ${SUFIXO}`,
+  password: "barbeiro123",
+});
+checar("mesmo nome em outra barbearia não entra → 401", tenantErrado.status === 401, tenantErrado);
+
+const senhaErrada = await admin(
+  "POST",
+  "/api/admin/password",
+  { currentPassword: "errada", newPassword: "novaSenha123" },
+  cookieTeste,
+);
+checar("troca de senha com senha atual errada → 403", senhaErrada.status === 403, senhaErrada);
+
+const senhaCurta = await admin(
+  "POST",
+  "/api/admin/password",
+  { currentPassword: "barbeiro123", newPassword: "123" },
+  cookieTeste,
+);
+checar("nova senha curta → 422", senhaCurta.status === 422, senhaCurta);
+
+const trocou = await admin(
+  "POST",
+  "/api/admin/password",
+  { currentPassword: "barbeiro123", newPassword: "novaSenha123" },
+  cookieTeste,
+);
+checar("troca de senha com senha atual correta", trocou.status === 200 && trocou.body.ok, trocou);
+
+const loginAntigo = await api("POST", "/api/admin/login", {
+  tenant: "tk-barber",
+  login: `Barbeiro ${SUFIXO}`,
+  password: "barbeiro123",
+});
+checar("senha antiga deixa de funcionar → 401", loginAntigo.status === 401, loginAntigo);
+
+const loginNovo = await api("POST", "/api/admin/login", {
+  tenant: "tk-barber",
+  login: `Barbeiro ${SUFIXO}`,
+  password: "novaSenha123",
+});
+checar(
+  "senha nova funciona e mantém o vínculo",
+  loginNovo.status === 200 && loginNovo.body.barber?.id === barbeiroId,
+  loginNovo,
+);
+
+const editaSemSenha = await admin(
+  "PATCH",
+  `/api/admin/barbers/${barbeiroId}`,
+  { bio: "Bio atualizada" },
+  cookieDono,
+);
+const loginAposEdicao = await api("POST", "/api/admin/login", {
+  tenant: "tk-barber",
+  login: `Barbeiro ${SUFIXO}`,
+  password: "novaSenha123",
+});
+checar(
+  "editar barbeiro sem senha mantém a senha atual",
+  editaSemSenha.status === 200 && loginAposEdicao.status === 200,
+  { edicao: editaSemSenha.status, login: loginAposEdicao.status },
+);
+
+const editaComSenha = await admin(
+  "PATCH",
+  `/api/admin/barbers/${barbeiroId}`,
+  { password: "senhaEditada123" },
+  cookieDono,
+);
+const loginEditada = await api("POST", "/api/admin/login", {
+  tenant: "tk-barber",
+  login: `Barbeiro ${SUFIXO}`,
+  password: "senhaEditada123",
+});
+checar(
+  "dono define nova senha pelo cadastro do barbeiro",
+  editaComSenha.status === 200 && loginEditada.status === 200,
+  { edicao: editaComSenha.status, login: loginEditada.status },
+);
 
 const barbeiroCriaServico = await admin(
   "POST",
@@ -448,6 +566,85 @@ const configOk = await admin(
   cookieDono,
 );
 checar("salva configurações", configOk.status === 200 && configOk.body.tenant.slug === "tk-barber", configOk);
+
+const logoDemo =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+const configLogo = await admin(
+  "PATCH",
+  "/api/admin/settings",
+  {
+    name: "TK BARBER",
+    slug: "tk-barber",
+    timezone: "America/Recife",
+    theme: { accent: "#c8923a", logo: logoDemo, agentLabel: "Barbeiro" },
+  },
+  cookieDono,
+);
+checar(
+  "salva logo e termo do profissional",
+  configLogo.status === 200 &&
+    configLogo.body.tenant.theme?.logo === logoDemo &&
+    configLogo.body.tenant.theme?.agentLabel === "Barbeiro",
+  configLogo,
+);
+
+const publicoComLogo = await api("GET", "/api/tk-barber");
+checar(
+  "site público recebe logo e termo",
+  publicoComLogo.status === 200 &&
+    publicoComLogo.body.theme?.logo === logoDemo &&
+    publicoComLogo.body.theme?.agentLabel === "Barbeiro",
+  publicoComLogo,
+);
+
+const logoInvalida = await admin(
+  "PATCH",
+  "/api/admin/settings",
+  {
+    name: "TK BARBER",
+    slug: "tk-barber",
+    timezone: "America/Recife",
+    theme: { logo: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" },
+  },
+  cookieDono,
+);
+checar("logo em formato não permitido → 422", logoInvalida.status === 422, logoInvalida);
+
+const termoInvalido = await admin(
+  "PATCH",
+  "/api/admin/settings",
+  {
+    name: "TK BARBER",
+    slug: "tk-barber",
+    timezone: "America/Recife",
+    theme: { agentLabel: "x" },
+  },
+  cookieDono,
+);
+checar("termo do profissional muito curto → 422", termoInvalido.status === 422, termoInvalido);
+
+const configSemLogo = await admin(
+  "PATCH",
+  "/api/admin/settings",
+  {
+    name: "TK BARBER",
+    slug: "tk-barber",
+    timezone: "America/Recife",
+    theme: { accent: "#c8923a", logo: null, agentLabel: null },
+  },
+  cookieDono,
+);
+const publicoSemLogo = await api("GET", "/api/tk-barber");
+checar(
+  "remove logo e volta ao termo padrão",
+  configSemLogo.status === 200 &&
+    configSemLogo.body.tenant.theme?.logo == null &&
+    configSemLogo.body.tenant.theme?.agentLabel == null &&
+    publicoSemLogo.body.theme?.logo === undefined &&
+    publicoSemLogo.body.theme?.agentLabel === undefined,
+  { config: configSemLogo, publico: publicoSemLogo },
+);
 
 /* ---------- Logout ---------- */
 const saiu = await admin("POST", "/api/admin/logout", null, cookieDono);

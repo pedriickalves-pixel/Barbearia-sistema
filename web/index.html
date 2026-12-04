@@ -11,8 +11,11 @@
 <body>
 
 <header class="top">
-  <div class="brand">TK<span>·</span>BARBER</div>
-  <p>Seg a sáb · agendamento online · protótipo</p>
+  <a class="brand" id="marca" href="/">TK<span>·</span>BARBER</a>
+  <div class="topDir">
+    <p>Seg a sáb · agendamento online</p>
+    <a class="adminLink" id="linkAdmin" href="/admin/">Acesso ao painel</a>
+  </div>
 </header>
 
 <div class="wrap">
@@ -24,8 +27,8 @@
     </section>
 
     <section class="step" id="barbeiro">
-      <h2><i>02</i>Barbeiro</h2>
-      <p class="hint">Escolha um profissional ou deixe com a gente.</p>
+      <h2><i>02</i><span id="rotuloProfissional">Profissional</span></h2>
+      <p class="hint" id="dicaProfissional">Escolha um profissional ou deixe com a gente.</p>
       <div class="opts" id="barList"></div>
     </section>
 
@@ -49,7 +52,7 @@
     <dl>
       <dt>Serviços</dt><dd id="sSvc">—</dd>
       <dt>Duração</dt><dd id="sDur">—</dd>
-      <dt>Barbeiro</dt><dd id="sBar">—</dd>
+      <dt id="dtProfissional">Profissional</dt><dd id="sBar">—</dd>
       <dt>Data</dt><dd id="sDate">—</dd>
       <dt>Horário</dt><dd id="sTime">—</dd>
     </dl>

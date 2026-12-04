@@ -1,5 +1,6 @@
-import { randomInt } from "node:crypto";
-import { db } from "./db/client.js";
+import { randomInt, randomUUID } from "node:crypto";
+import { db, transaction } from "./db/client.js";
+import { hashSenha } from "./core/senha.js";
 
 /* ---------- Tenants ---------- */
 
@@ -348,6 +349,56 @@ export function barbeiroDoUsuario(tenantId, userId) {
   );
 }
 
+export function buscarUsuarioPorId(id) {
+  return (
+    db
+      .prepare(
+        `SELECT id, name, email, password_hash AS passwordHash
+           FROM users
+          WHERE id = ?`,
+      )
+      .get(id) ?? null
+  );
+}
+
+/**
+ * Login por nome de usuário (ou e-mail) dentro de uma barbearia.
+ * O username é único por tenant; o e-mail é o fallback para donos/gerentes.
+ */
+export function buscarLoginDoTenant(tenantSlug, identificador) {
+  return (
+    db
+      .prepare(
+        `SELECT u.id          AS userId,
+                u.name        AS userName,
+                u.email       AS email,
+                u.password_hash AS passwordHash,
+                m.role        AS role,
+                m.username    AS username,
+                t.id          AS tenantId,
+                t.slug        AS tenantSlug,
+                t.name        AS tenantName,
+                t.timezone    AS timezone
+           FROM memberships m
+           JOIN users u   ON u.id = m.user_id
+           JOIN tenants t ON t.id = m.tenant_id
+          WHERE t.slug = ?
+            AND t.status = 'active'
+            AND (lower(m.username) = lower(?) OR lower(u.email) = lower(?))
+          LIMIT 1`,
+      )
+      .get(tenantSlug, identificador, identificador) ?? null
+  );
+}
+
+export function atualizarSenhaUsuario(userId, senhaHash) {
+  return (
+    db
+      .prepare("UPDATE users SET password_hash = ? WHERE id = ?")
+      .run(senhaHash, userId).changes > 0
+  );
+}
+
 /* ---------- Serviços ---------- */
 
 const CAMPOS_SERVICO = `id, name, duration_min AS durationMin,
@@ -414,15 +465,35 @@ export function atualizarServico(tenantId, id, dados) {
 
 /* ---------- Barbeiros ---------- */
 
-const CAMPOS_BARBEIRO = `id, name, bio, active, sort_order AS sortOrder, user_id AS userId`;
+const CAMPOS_BARBEIRO = `b.id, b.name, b.bio, b.active, b.sort_order AS sortOrder,
+  b.user_id AS userId, u.email AS email, m.username AS username`;
+const ORIGEM_BARBEIRO = `barbers b
+  LEFT JOIN users u ON u.id = b.user_id
+  LEFT JOIN memberships m ON m.user_id = b.user_id AND m.tenant_id = b.tenant_id`;
+
+const emailInterno = (tenantId) => `barbeiro-${tenantId}-${randomUUID()}@local.invalid`;
+
+/** Cria o usuário de acesso do barbeiro e o vínculo (username = nome). */
+function criarUsuarioDoBarbeiro(tenantId, dados) {
+  const email = dados.email?.trim() || emailInterno(tenantId);
+  const { lastInsertRowid } = db
+    .prepare("INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)")
+    .run(dados.name, email, hashSenha(dados.password));
+  const userId = Number(lastInsertRowid);
+  db.prepare(
+    `INSERT INTO memberships (tenant_id, user_id, role, username)
+     VALUES (?, ?, 'barber', ?)`,
+  ).run(tenantId, userId, dados.name);
+  return userId;
+}
 
 export function listarBarbeirosAdmin(tenantId) {
   return db
     .prepare(
       `SELECT ${CAMPOS_BARBEIRO}
-         FROM barbers
-        WHERE tenant_id = ?
-        ORDER BY sort_order, id`,
+         FROM ${ORIGEM_BARBEIRO}
+        WHERE b.tenant_id = ?
+        ORDER BY b.sort_order, b.id`,
     )
     .all(tenantId);
 }
@@ -430,40 +501,73 @@ export function listarBarbeirosAdmin(tenantId) {
 export function buscarBarbeiroDoTenant(tenantId, id) {
   return (
     db
-      .prepare(`SELECT ${CAMPOS_BARBEIRO} FROM barbers WHERE tenant_id = ? AND id = ?`)
+      .prepare(
+        `SELECT ${CAMPOS_BARBEIRO}
+           FROM ${ORIGEM_BARBEIRO}
+          WHERE b.tenant_id = ? AND b.id = ?`,
+      )
       .get(tenantId, id) ?? null
   );
 }
 
 export function criarBarbeiro(tenantId, dados) {
-  const { n } = db
-    .prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM barbers WHERE tenant_id = ?")
-    .get(tenantId);
-  const info = db
-    .prepare(
-      `INSERT INTO barbers (tenant_id, name, bio, active, sort_order)
-       VALUES (?, ?, ?, ?, ?)`,
-    )
-    .run(
-      tenantId,
-      dados.name,
-      dados.bio ?? null,
-      dados.active === false ? 0 : 1,
-      dados.sortOrder ?? n,
-    );
-  return buscarBarbeiroDoTenant(tenantId, Number(info.lastInsertRowid));
+  return transaction(() => {
+    const { n } = db
+      .prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM barbers WHERE tenant_id = ?")
+      .get(tenantId);
+    const userId = dados.password ? criarUsuarioDoBarbeiro(tenantId, dados) : null;
+    const info = db
+      .prepare(
+        `INSERT INTO barbers (tenant_id, name, bio, active, sort_order, user_id)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        tenantId,
+        dados.name,
+        dados.bio ?? null,
+        dados.active === false ? 0 : 1,
+        dados.sortOrder ?? n,
+        userId,
+      );
+    return buscarBarbeiroDoTenant(tenantId, Number(info.lastInsertRowid));
+  });
 }
 
 export function atualizarBarbeiro(tenantId, id, dados) {
-  const atual = buscarBarbeiroDoTenant(tenantId, id);
-  if (!atual) return null;
-  const novo = { ...atual, ...dados };
-  db.prepare(
-    `UPDATE barbers
-        SET name = ?, bio = ?, active = ?, sort_order = ?
-      WHERE tenant_id = ? AND id = ?`,
-  ).run(novo.name, novo.bio ?? null, novo.active ? 1 : 0, novo.sortOrder, tenantId, id);
-  return buscarBarbeiroDoTenant(tenantId, id);
+  return transaction(() => {
+    const atual = buscarBarbeiroDoTenant(tenantId, id);
+    if (!atual) return null;
+    const novo = { ...atual, ...dados };
+    let userId = atual.userId;
+
+    if (userId) {
+      const usuario = buscarUsuarioPorId(userId);
+      // E-mail em branco mantém o atual (o login principal é o nome).
+      const email = dados.email ? dados.email.trim() : (usuario?.email ?? emailInterno(tenantId));
+      db.prepare("UPDATE users SET name = ?, email = ? WHERE id = ?").run(novo.name, email, userId);
+      if (dados.name && dados.name !== atual.name) {
+        db.prepare(
+          "UPDATE memberships SET username = ? WHERE tenant_id = ? AND user_id = ?",
+        ).run(novo.name, tenantId, userId);
+      }
+      if (dados.password) {
+        db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(
+          hashSenha(dados.password),
+          userId,
+        );
+      }
+    } else if (dados.password) {
+      // Barbeiro antigo, sem login: cria o acesso agora.
+      userId = criarUsuarioDoBarbeiro(tenantId, { ...dados, name: novo.name });
+    }
+
+    db.prepare(
+      `UPDATE barbers
+          SET name = ?, bio = ?, active = ?, sort_order = ?, user_id = ?
+        WHERE tenant_id = ? AND id = ?`,
+    ).run(novo.name, novo.bio ?? null, novo.active ? 1 : 0, novo.sortOrder, userId, tenantId, id);
+    return buscarBarbeiroDoTenant(tenantId, id);
+  });
 }
 
 /* ---------- Expediente semanal ---------- */

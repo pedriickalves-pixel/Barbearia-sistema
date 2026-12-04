@@ -110,7 +110,7 @@ export function semear({ forcar = false } = {}) {
     `INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)`,
   );
   const inserirVinculo = db.prepare(
-    `INSERT INTO memberships (tenant_id, user_id, role) VALUES (?, ?, ?)`,
+    `INSERT INTO memberships (tenant_id, user_id, role, username) VALUES (?, ?, ?, ?)`,
   );
 
   const credenciais = [];
@@ -132,7 +132,7 @@ export function semear({ forcar = false } = {}) {
         b.owner.email,
         hashSenha(b.owner.password),
       );
-      inserirVinculo.run(tenantId, dono.lastInsertRowid, "owner");
+      inserirVinculo.run(tenantId, dono.lastInsertRowid, "owner", b.owner.name);
       credenciais.push({
         tenant: b.name,
         email: b.owner.email,
@@ -147,7 +147,7 @@ export function semear({ forcar = false } = {}) {
       for (const [j, p] of b.barbers.entries()) {
         // Cada barbeiro pode entrar no painel e editar o próprio expediente.
         const usuario = inserirUsuario.run(p.name, p.email, hashSenha(p.password));
-        inserirVinculo.run(tenantId, usuario.lastInsertRowid, "barber");
+        inserirVinculo.run(tenantId, usuario.lastInsertRowid, "barber", p.name);
 
         const { lastInsertRowid: barberId } = inserirBarbeiro.run(
           tenantId,
