@@ -46,7 +46,7 @@
     <button class="tab" type="button" data-tab="servicos">Serviços</button>
     <button class="tab" type="button" data-tab="barbeiros">Agentes</button>
     <button class="tab" type="button" data-tab="horarios">Horários</button>
-    <button class="tab" type="button" data-tab="loja">Loja</button>
+    <button class="tab" type="button" data-tab="loja">Negócio</button>
   </nav>
 
   <main class="conteudo">
@@ -142,9 +142,9 @@
       </div>
     </section>
 
-    <!-- Loja -->
+    <!-- Negócio -->
     <section id="view-loja" class="view" hidden>
-      <h2>Loja</h2>
+      <h2>Negócio</h2>
       <p class="hint">Como a barbearia aparece para o cliente.</p>
       <form id="formLoja" class="card grid2">
         <div class="logoField">
@@ -172,7 +172,26 @@
           <input id="lojaTermo" maxlength="24" placeholder="Profissional">
           <small class="dica">Ex.: Barbeiro, Terapeuta, Instrutor. Deixe em branco para “Profissional”.</small>
         </label>
-        <label>Cor de destaque<input id="lojaCor" type="color"></label>
+        <div class="coresField">
+          <span class="logoLabel">Cores do tema</span>
+          <p class="dica">Personalize as cores base do site e do painel. A prévia aparece aqui mesmo.</p>
+          <div class="coresGrid">
+            <label>Cor de fundo<input id="temaBg" type="color"></label>
+            <label>Cor dos cards<input id="temaSurface" type="color"></label>
+            <label>Cor secundária<input id="temaSurface2" type="color"></label>
+            <label>Cor das bordas<input id="temaLine" type="color"></label>
+            <label>Cor do texto<input id="temaText" type="color"></label>
+            <label>Cor do texto suave<input id="temaMuted" type="color"></label>
+            <label>Cor de destaque<input id="temaAccent" type="color"></label>
+            <label>Cor do texto no destaque<input id="temaAccentInk" type="color"></label>
+            <label>Cor de hover<input id="temaHover" type="color"></label>
+            <label>Cor de perigo<input id="temaDanger" type="color"></label>
+            <label>Cor de sucesso<input id="temaOk" type="color"></label>
+          </div>
+          <div class="acoes">
+            <button class="btn ghost small" type="button" id="restaurarCores">Restaurar padrão</button>
+          </div>
+        </div>
         <div class="acoes">
           <button class="btn" type="submit" id="salvarLoja">Salvar</button>
           <span class="msg" id="lojaMsg"></span>

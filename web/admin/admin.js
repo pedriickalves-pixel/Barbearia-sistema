@@ -7,6 +7,45 @@
 const API = "/api/admin";
 const WD = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 const PAPEL = { owner: "Dono", manager: "Gerente", barber: "Agente" };
+const CORES_PADRAO = {
+  bg: "#141311",
+  surface: "#1d1b18",
+  surface2: "#26231f",
+  line: "#36322c",
+  text: "#ece4d6",
+  muted: "#a39a8a",
+  accent: "#c8923a",
+  accentInk: "#1a1408",
+  hover: "#a39a8a",
+  danger: "#d9694f",
+  ok: "#6fbf73",
+};
+const CAMPOS_CORES = {
+  bg: "temaBg",
+  surface: "temaSurface",
+  surface2: "temaSurface2",
+  line: "temaLine",
+  text: "temaText",
+  muted: "temaMuted",
+  accent: "temaAccent",
+  accentInk: "temaAccentInk",
+  hover: "temaHover",
+  danger: "temaDanger",
+  ok: "temaOk",
+};
+const VARIAVEIS_TEMA = {
+  bg: "--bg",
+  surface: "--surface",
+  surface2: "--surface2",
+  line: "--line",
+  text: "--text",
+  muted: "--muted",
+  accent: "--accent",
+  accentInk: "--accent-ink",
+  hover: "--hover",
+  danger: "--danger",
+  ok: "--ok",
+};
 
 const state = {
   me: null,
@@ -113,6 +152,46 @@ function toast(texto) {
 }
 
 /* ---------- Login / sessão ---------- */
+function aplicarTema(tema = {}) {
+  const raiz = document.documentElement.style;
+  for (const [chave, variavel] of Object.entries(VARIAVEIS_TEMA)) {
+    if (tema[chave]) raiz.setProperty(variavel, tema[chave]);
+  }
+}
+
+function preencherCores(tema = {}) {
+  for (const [chave, id] of Object.entries(CAMPOS_CORES)) {
+    $(id).value = tema[chave] || CORES_PADRAO[chave];
+  }
+}
+
+function temaDosCampos() {
+  const tema = {};
+  for (const [chave, id] of Object.entries(CAMPOS_CORES)) {
+    tema[chave] = $(id).value;
+  }
+  return tema;
+}
+
+async function carregarTema() {
+  try {
+    const { tenant } = await api("GET", "/settings");
+    aplicarTema(tenant.theme);
+  } catch {
+    /* mantém o tema padrão */
+  }
+}
+
+for (const id of Object.values(CAMPOS_CORES)) {
+  $(id).addEventListener("input", () => aplicarTema(temaDosCampos()));
+}
+
+$("restaurarCores").addEventListener("click", () => {
+  preencherCores(CORES_PADRAO);
+  aplicarTema(CORES_PADRAO);
+  $("lojaMsg").textContent = "Cores padrão restauradas. Clique em Salvar para publicar.";
+});
+
 function mostrarLogin() {
   $("app").hidden = true;
   $("login").hidden = false;
@@ -152,6 +231,7 @@ async function entrar(me) {
       $("horariosBox").hidden = true;
       $("folgasBox").hidden = true;
     }
+    await carregarTema();
   } else {
     await Promise.all([carregarServicos(), carregarLoja()]);
     trocarAba("agenda");
@@ -886,8 +966,9 @@ async function carregarLoja() {
   $("lojaFone").value = tenant.phone || "";
   $("lojaEndereco").value = tenant.address || "";
   select.value = FUSOS.includes(tenant.timezone) ? tenant.timezone : FUSOS[0];
-  $("lojaCor").value = tenant.theme?.accent || "#c8923a";
+  preencherCores(tenant.theme);
   $("lojaTermo").value = tenant.theme?.agentLabel || "Profissional";
+  aplicarTema(tenant.theme);
   mostrarLogo(tenant.theme?.logo);
   $("logoDica").textContent = "PNG, JPG ou WebP. A imagem é redimensionada automaticamente.";
 }
@@ -940,7 +1021,7 @@ $("formLoja").addEventListener("submit", async (evento) => {
       phone: $("lojaFone").value.trim() || null,
       address: $("lojaEndereco").value.trim() || null,
       theme: {
-        accent: $("lojaCor").value,
+        ...temaDosCampos(),
         agentLabel: $("lojaTermo").value.trim() || null,
         logo: logoAtual,
       },
@@ -950,9 +1031,10 @@ $("formLoja").addEventListener("submit", async (evento) => {
     $("verSite").href = `/?barbearia=${encodeURIComponent(tenant.slug)}`;
     state.me.tenant.slug = tenant.slug;
     state.me.tenant.name = tenant.name;
+    aplicarTema(tenant.theme);
     mostrarLogo(tenant.theme?.logo);
     $("lojaMsg").textContent = "Salvo.";
-    toast("Loja atualizada.");
+    toast("Negócio atualizado.");
   } catch (erro) {
     $("lojaMsg").textContent = mensagemErro(erro);
   } finally {

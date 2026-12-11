@@ -3,6 +3,7 @@
   color-scheme:dark;
   --bg:#141311; --surface:#1d1b18; --surface2:#26231f; --line:#36322c;
   --text:#ece4d6; --muted:#a39a8a; --accent:#c8923a; --accent-ink:#1a1408; --danger:#d9694f;
+  --hover:#a39a8a;
   --ok:#6fbf73;
   --display:"Barlow Condensed","Arial Narrow",Impact,sans-serif;
   --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -35,12 +36,12 @@ button{cursor:pointer}
 .topRight{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .quem{color:var(--muted);font-size:14px}
 .link{color:var(--muted);font-size:14px;text-decoration:none;border-bottom:1px dotted var(--line)}
-.link:hover{color:var(--text)}
+.link:hover{color:var(--hover)}
 
 /* ===== Abas ===== */
 .tabs{position:sticky;top:0;z-index:5;display:flex;gap:4px;overflow-x:auto;background:var(--bg);border-bottom:1px solid var(--line);padding:0 12px;max-width:1100px;margin:0 auto;scrollbar-width:thin}
 .tab{flex:0 0 auto;background:none;border:0;border-bottom:2px solid transparent;padding:14px 14px 12px;color:var(--muted);font-weight:500}
-.tab:hover{color:var(--text)}
+.tab:hover{color:var(--hover)}
 .tab[aria-current="true"]{color:var(--accent);border-bottom-color:var(--accent)}
 
 .conteudo{max-width:1100px;margin:0 auto;padding:22px 18px 80px}
@@ -55,28 +56,32 @@ label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--mute
 input,select,textarea{width:100%;background:var(--surface2);border:1px solid var(--line);border-radius:4px;padding:11px 12px;font-size:16px;color:var(--text);min-height:44px}
 textarea{resize:vertical}
 input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:none}
+input:hover:not(:focus),select:hover:not(:focus),textarea:hover:not(:focus){border-color:var(--hover)}
 input[type="color"]{padding:4px;height:44px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .grid2>.acoes{grid-column:1/-1}
+.coresField{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;font-size:14px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+.coresGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.coresGrid label{margin:0}
 @media(max-width:560px){.grid2{grid-template-columns:1fr}}
 
 /* ===== Logo da loja ===== */
 .logoField{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;font-size:14px;color:var(--muted)}
-.logoBox{display:grid;place-items:center;min-height:120px;background:var(--surface2);border:1px dashed var(--line);border-radius:6px;padding:14px;cursor:pointer}
-.logoBox:hover,.logoBox:focus-visible{border-color:var(--accent)}
+.logoBox{display:grid;place-items:center;min-height:120px;background:var(--surface2);border:1px dashed var(--line);border-radius:6px;padding:14px;cursor:pointer}.logoBox:hover{border-color:var(--hover)}
+.logoBox:focus-visible{border-color:var(--accent)}
 .logoBox img{display:block;max-width:100%;max-height:120px;width:auto;height:auto;object-fit:contain}
 .logoVazio{max-width:280px;text-align:center;font-size:14px;color:var(--muted)}
 .check{flex-direction:row;align-items:center;gap:10px;color:var(--text)}
 .check input{width:20px;min-height:20px;height:20px;accent-color:var(--accent)}
 
 .btn{background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent);border-radius:4px;padding:11px 18px;font-weight:600;min-height:46px;font-size:15px;letter-spacing:.02em}
-.btn:hover{filter:brightness(1.06)}
+.btn:hover{filter:brightness(1.06);box-shadow:0 0 0 2px var(--hover)}
 .btn:disabled{opacity:.55;cursor:wait}
 .btn.ghost{background:none;color:var(--text);border-color:var(--line)}
-.btn.ghost:hover{border-color:var(--muted);filter:none}
+.btn.ghost:hover{border-color:var(--hover);color:var(--hover);filter:none;box-shadow:none}
 .btn.small{min-height:38px;padding:7px 12px;font-size:14px}
 .btn.del{background:none;border-color:transparent;color:var(--danger);padding:8px 10px;min-height:38px}
-.btn.del:hover{border-color:var(--danger)}
+.btn.del:hover{border-color:var(--danger);box-shadow:none}
 
 .acoes{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .erro{color:var(--danger);font-size:14px;margin:0;min-height:1em}
@@ -87,13 +92,14 @@ input[type="color"]{padding:4px;height:44px}
 /* ===== Listas ===== */
 .lista{display:flex;flex-direction:column;gap:8px}
 .item{background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.item:hover,.chip:hover,.agItem:hover{border-color:var(--hover)}
 .item .info{min-width:0;display:flex;flex-direction:column;gap:2px}
 .item .info b{font-size:17px}
 .item .info small{color:var(--muted);font-size:14px}
 .item .mini{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .status{font-size:12px;text-transform:uppercase;letter-spacing:.06em;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
-.status.on{color:var(--ok);border-color:rgba(111,191,115,.4)}
-.status.off{color:var(--danger);border-color:rgba(217,105,79,.4)}
+.status.on{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.status.off{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%,transparent)}
 .vazio{color:var(--muted);font-size:14px;margin:0}
 .compacta .item{padding:10px 12px}
 

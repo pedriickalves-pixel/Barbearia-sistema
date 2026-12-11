@@ -567,6 +567,54 @@ const configOk = await admin(
 );
 checar("salva configurações", configOk.status === 200 && configOk.body.tenant.slug === "tk-barber", configOk);
 
+const configCores = await admin(
+  "PATCH",
+  "/api/admin/settings",
+  {
+    name: "TK BARBER",
+    slug: "tk-barber",
+    timezone: "America/Recife",
+    theme: {
+      accent: "#c8923a",
+      accentInk: "#1a1408",
+      bg: "#101010",
+      surface: "#181818",
+      surface2: "#202020",
+      line: "#303030",
+      text: "#f0f0f0",
+      muted: "#909090",
+      hover: "#a04abf",
+      danger: "#d9694f",
+      ok: "#6fbf73",
+    },
+  },
+  cookieDono,
+);
+const publicoCores = await api("GET", "/api/tk-barber");
+checar(
+  "salva todas as cores do tema",
+  configCores.status === 200 &&
+    configCores.body.tenant.theme?.bg === "#101010" &&
+    configCores.body.tenant.theme?.surface === "#181818" &&
+    configCores.body.tenant.theme?.surface2 === "#202020" &&
+    configCores.body.tenant.theme?.line === "#303030" &&
+    configCores.body.tenant.theme?.text === "#f0f0f0" &&
+    configCores.body.tenant.theme?.muted === "#909090" &&
+    configCores.body.tenant.theme?.hover === "#a04abf" &&
+    configCores.body.tenant.theme?.danger === "#d9694f" &&
+    configCores.body.tenant.theme?.ok === "#6fbf73" &&
+    publicoCores.body.theme?.bg === "#101010" &&
+    publicoCores.body.theme?.surface === "#181818" &&
+    publicoCores.body.theme?.surface2 === "#202020" &&
+    publicoCores.body.theme?.line === "#303030" &&
+    publicoCores.body.theme?.text === "#f0f0f0" &&
+    publicoCores.body.theme?.muted === "#909090" &&
+    publicoCores.body.theme?.hover === "#a04abf" &&
+    publicoCores.body.theme?.danger === "#d9694f" &&
+    publicoCores.body.theme?.ok === "#6fbf73",
+  { config: configCores, publico: publicoCores },
+);
+
 const logoDemo =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 

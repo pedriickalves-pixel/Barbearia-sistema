@@ -128,9 +128,22 @@ function folgasDoBarbeiro(b) {
 /* ---------- Tema ---------- */
 function aplicarTema(tema = {}) {
   const raiz = document.documentElement.style;
-  if (tema.accent) raiz.setProperty("--accent", tema.accent);
-  if (tema.accentInk) raiz.setProperty("--accent-ink", tema.accentInk);
-  if (tema.bg) raiz.setProperty("--bg", tema.bg);
+  const variaveis = {
+    bg: "--bg",
+    surface: "--surface",
+    surface2: "--surface2",
+    line: "--line",
+    text: "--text",
+    muted: "--muted",
+    accent: "--accent",
+    accentInk: "--accent-ink",
+    hover: "--hover",
+    danger: "--danger",
+    ok: "--ok",
+  };
+  for (const [chave, variavel] of Object.entries(variaveis)) {
+    if (tema[chave]) raiz.setProperty(variavel, tema[chave]);
+  }
 }
 
 function renderMarca(nome, logo) {

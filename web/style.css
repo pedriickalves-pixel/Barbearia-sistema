@@ -3,6 +3,7 @@
   color-scheme:dark;
   --bg:#141311; --surface:#1d1b18; --surface2:#26231f; --line:#36322c;
   --text:#ece4d6; --muted:#a39a8a; --accent:#c8923a; --accent-ink:#1a1408; --danger:#d9694f;
+  --hover:#a39a8a;
   --display:"Barlow Condensed","Arial Narrow",Impact,sans-serif;
   --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
   box-sizing:border-box;
@@ -24,7 +25,7 @@ button{cursor:pointer}
 .topDir{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .top p{margin:0;color:var(--muted);font-size:14px}
 .adminLink{color:var(--muted);font-size:14px;text-decoration:none;border:1px solid var(--line);border-radius:4px;padding:8px 12px;white-space:nowrap}
-.adminLink:hover{color:var(--text);border-color:var(--muted)}
+.adminLink:hover{color:var(--hover);border-color:var(--hover)}
 
 /* ===== Layout ===== */
 .wrap{max-width:1100px;margin:0 auto;padding:24px 20px 110px;display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
@@ -39,7 +40,7 @@ button{cursor:pointer}
 /* ===== Cartões selecionáveis ===== */
 .opts{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
 .opt{text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:14px 16px;min-height:64px;display:flex;flex-direction:column;gap:4px}
-.opt:hover{border-color:var(--muted)}
+.opt:hover{border-color:var(--hover)}
 .opt[aria-pressed=true]{border-color:var(--accent);background:var(--surface2);box-shadow:inset 3px 0 0 var(--accent)}
 .opt b{font:600 20px var(--display);letter-spacing:.03em;text-transform:uppercase}
 .opt small{color:var(--muted);font-size:14px}
@@ -59,6 +60,7 @@ button{cursor:pointer}
 .day:disabled{opacity:.35;cursor:not-allowed}
 .slots{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));margin-top:12px}
 .slot{min-height:46px;background:var(--surface);border:1px solid var(--line);border-radius:4px;font-weight:500}
+.day:hover:not(:disabled),.slot:hover:not(:disabled){border-color:var(--hover)}
 .slot[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
 .slot:disabled{opacity:.3;text-decoration:line-through;cursor:not-allowed}
 .msg{color:var(--muted);font-size:14px;margin:10px 0 0}
@@ -66,6 +68,7 @@ button{cursor:pointer}
 /* ===== Formulário ===== */
 label{display:block;font-size:14px;color:var(--muted);margin-bottom:12px}
 input{display:block;width:100%;margin-top:4px;min-height:48px;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:0 14px;color:var(--text);font-size:16px}
+input:hover:not(:focus){border-color:var(--hover)}
 input:focus{border-color:var(--accent)}
 .err{color:var(--danger);font-size:14px;min-height:20px;margin:0 0 8px}
 
@@ -79,8 +82,10 @@ input:focus{border-color:var(--accent)}
 .total{border-top:1px dashed var(--line);margin-top:14px;padding-top:14px;display:flex;justify-content:space-between;align-items:baseline}
 .total b{font:700 34px var(--display);color:var(--accent)}
 .btn{width:100%;min-height:52px;margin-top:16px;border:0;border-radius:4px;background:var(--accent);color:var(--accent-ink);font:700 18px var(--display);letter-spacing:.1em;text-transform:uppercase}
+.btn:hover:not(:disabled){filter:brightness(1.08);box-shadow:0 0 0 2px var(--hover)}
 .btn:disabled{background:var(--surface2);color:var(--muted);cursor:not-allowed}
 .btn.ghost{background:none;border:1px solid var(--line);color:var(--text);margin-top:8px;min-height:44px;font-size:15px}
+.btn.ghost:hover:not(:disabled){border-color:var(--hover);color:var(--hover);filter:none;box-shadow:none}
 a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
 .btn[hidden]{display:none}
 
@@ -99,6 +104,7 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .bk p{margin:2px 0;color:var(--muted);font-size:14px}
 .bk .acts{display:flex;gap:8px}
 .bk .acts button{min-height:44px;padding:0 16px;background:none;border:1px solid var(--line);border-radius:4px}
+.bk .acts button:hover{border-color:var(--hover)}
 .bk .acts .del{color:var(--danger);border-color:var(--danger)}
 
 /* ===== Consultar agendamento ===== */

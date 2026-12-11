@@ -60,7 +60,10 @@ O que dá para fazer:
   trocar a senha (em branco mantém) e ativar/desativar.
 - **Horários**: grade semanal por barbeiro e folgas em datas específicas.
   O barbeiro logado só vê e edita o próprio expediente.
-- **Loja**: nome, slug (`/?barbearia=slug`), telefone, endereço, fuso, cor,
+- **Negócio**: nome, slug (`/?barbearia=slug`), telefone, endereço, fuso e um
+  editor completo de cores do tema (**fundo**, **cards**, **secundária**,
+  **bordas**, **texto**, **texto suave**, **destaque**, **texto no destaque**,
+  **hover**, **perigo** e **sucesso**),
   **logo** (PNG/JPG/WebP redimensionada no navegador para até 360 px e guardada
   como data URL no tema) e **termo para profissionais** (padrão “Profissional”;
   configure “Barbeiro”, “Terapeuta”, “Instrutor” etc.). Sem logo, o site mostra
@@ -95,7 +98,7 @@ src/
     public.js                API pública
     admin.js                 login e API do painel
 web/                         frontend ligado à API (fetch) + consulta por código
-web/admin/                   painel (agenda, serviços, agentes, horários, loja)
+web/admin/                   painel (agenda, serviços, agentes, horários, negócio)
 data/tkbarber.db             banco local (ignorado no Git)
 ```
 

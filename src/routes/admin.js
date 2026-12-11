@@ -144,6 +144,14 @@ const configSchema = z.object({
       accent: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida.").optional(),
       accentInk: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida.").optional(),
       bg: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida.").optional(),
+      surface: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida.").optional(),
+      surface2: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida.").optional(),
+      line: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida.").optional(),
+      text: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida.").optional(),
+      muted: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida.").optional(),
+      hover: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida.").optional(),
+      danger: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida.").optional(),
+      ok: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida.").optional(),
       agentLabel: z
         .string()
         .trim()
