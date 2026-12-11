@@ -1,5 +1,7 @@
 /** Utilidades de data/hora. Tudo é tratado em "minutos desde 00:00" + data ISO. */
 
+import { config } from "../config.js";
+
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 export function dataValida(texto) {
@@ -19,17 +21,32 @@ export function diaDaSemana(dataIso) {
   return new Date(Date.UTC(a, m - 1, d)).getUTCDay();
 }
 
-/** Data e minuto atuais no fuso da barbearia. */
-export function agoraNoFuso(timezone, instante = new Date()) {
-  const partes = new Intl.DateTimeFormat("en-US", {
-    timeZone: timezone,
+function partesNoFuso(timezone, instante) {
+  const opcoes = {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-  }).formatToParts(instante);
+  };
+  // Um fuso inválido não pode derrubar a agenda: cai para o padrão e, por
+  // último, UTC. (O cadastro da loja já valida o fuso ao salvar.)
+  for (const fuso of [timezone, config.timezonePadrao, "UTC"]) {
+    try {
+      return new Intl.DateTimeFormat("en-US", { ...opcoes, timeZone: fuso }).formatToParts(
+        instante,
+      );
+    } catch {
+      /* tenta o próximo */
+    }
+  }
+  throw new RangeError(`Nenhum fuso horário válido (${timezone}).`);
+}
+
+/** Data e minuto atuais no fuso da barbearia. */
+export function agoraNoFuso(timezone, instante = new Date()) {
+  const partes = partesNoFuso(timezone, instante);
   const p = Object.fromEntries(partes.map((x) => [x.type, x.value]));
   return {
     data: `${p.year}-${p.month}-${p.day}`,

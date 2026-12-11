@@ -5,8 +5,20 @@
 import { randomUUID } from "node:crypto";
 
 const BASE = process.env.BASE ?? "http://127.0.0.1:3000";
-const DATA = process.env.DATA_TESTE ?? "2026-12-04"; // sexta-feira
 const TELEFONE = "81999990000";
+
+/** Próximo dia da semana (sempre no futuro), no formato AAAA-MM-DD. */
+function proximoDiaDaSemana(diaSemana) {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() + 1);
+  while (d.getDay() !== diaSemana) d.setDate(d.getDate() + 1);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+const DATA = process.env.DATA_TESTE ?? proximoDiaDaSemana(5); // próxima sexta
+const DOMINGO = proximoDiaDaSemana(0); // próximo domingo (todos de folga)
 
 let falhas = 0;
 let total = 0;
@@ -105,7 +117,7 @@ checar(
 
 const fechado = await api(
   "GET",
-  `/api/tk-barber/availability?date=2026-12-06&services=${ids.join(",")}`,
+  `/api/tk-barber/availability?date=${DOMINGO}&services=${ids.join(",")}`,
 );
 checar("domingo (todos de folga) → 0 slots", fechado.status === 200 && fechado.body.slots.length === 0, fechado.body);
 

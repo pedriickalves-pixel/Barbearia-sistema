@@ -127,6 +127,15 @@ const logoSchema = z
   .nullable()
   .optional();
 
+function fusoHorarioValido(valor) {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: valor });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const configSchema = z.object({
   name: z.string().trim().min(2).max(60),
   slug: z
@@ -136,7 +145,12 @@ const configSchema = z.object({
     .min(2, "Slug muito curto.")
     .max(40, "Slug muito longo.")
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use apenas letras, números e hífens."),
-  timezone: z.string().trim().min(3).max(60),
+  timezone: z
+    .string()
+    .trim()
+    .min(3)
+    .max(60)
+    .refine(fusoHorarioValido, "Fuso horário inválido."),
   phone: z.string().trim().max(30).nullable().optional(),
   address: z.string().trim().max(120).nullable().optional(),
   theme: z

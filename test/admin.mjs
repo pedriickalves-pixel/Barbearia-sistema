@@ -2,8 +2,40 @@
  * Teste do painel: login, permissões, catálogo, expediente e folgas.
  * Uso: node test/admin.mjs   (servidor precisa estar rodando)
  */
+import Database from "better-sqlite3";
+
 const BASE = process.env.BASE ?? "http://127.0.0.1:3000";
 const SUFIXO = Date.now().toString(36).slice(-5);
+const CAMINHO_BANCO = process.env.DB_PATH ?? "data/tkbarber.db";
+
+/** payloads_json de auditoria de uma entidade (lê o SQLite local). */
+function auditoriaDaEntidade(entity, entityId) {
+  const banco = new Database(CAMINHO_BANCO, { readonly: true, fileMustExist: true });
+  try {
+    return banco
+      .prepare(
+        `SELECT payload_json AS payload
+           FROM audit_log
+          WHERE entity = ? AND entity_id = ?
+          ORDER BY id`,
+      )
+      .all(entity, String(entityId))
+      .map((linha) => linha.payload ?? "")
+      .join("\n");
+  } finally {
+    banco.close();
+  }
+}
+
+function definirStatusTenant(slug, status) {
+  const banco = new Database(CAMINHO_BANCO);
+  try {
+    banco.pragma("busy_timeout = 5000");
+    banco.prepare("UPDATE tenants SET status = ? WHERE slug = ?").run(status, slug);
+  } finally {
+    banco.close();
+  }
+}
 
 let falhas = 0;
 let total = 0;
@@ -51,14 +83,6 @@ const admin = (metodo, caminho, corpo, cookie) =>
     cookie,
     headers: metodo !== "GET" ? { "x-tk-admin": "1" } : {},
   });
-
-function nextWeekday(diaSemana) {
-  const d = new Date();
-  d.setHours(12, 0, 0, 0);
-  while (d.getDay() !== diaSemana) d.setDate(d.getDate() + 1);
-  const p = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
 
 /** Sempre à frente (a partir de amanhã), útil para agendar sem cair no passado. */
 function diaFuturoSemana(diaSemana) {
@@ -181,8 +205,15 @@ checar(
 );
 const barbeiroId = barbeiro.body?.barber?.id;
 
-const seg = nextWeekday(1);
-const ter = nextWeekday(2);
+const auditoriaCriacao = auditoriaDaEntidade("barber", barbeiroId);
+checar(
+  "auditoria do cadastro não guarda a senha em claro",
+  auditoriaCriacao !== null && !auditoriaCriacao.includes("barbeiro123"),
+  auditoriaCriacao,
+);
+
+const seg = diaFuturoSemana(1);
+const ter = diaFuturoSemana(2);
 
 const horas = await admin(
   "PUT",
@@ -374,6 +405,13 @@ checar(
   { edicao: editaComSenha.status, login: loginEditada.status },
 );
 
+const auditoriaSenha = auditoriaDaEntidade("barber", barbeiroId);
+checar(
+  "auditoria da edição não guarda a senha em claro",
+  auditoriaSenha !== null && !auditoriaSenha.includes("senhaEditada123"),
+  auditoriaSenha,
+);
+
 const barbeiroCriaServico = await admin(
   "POST",
   "/api/admin/services",
@@ -552,6 +590,14 @@ const slugEmUso = await admin(
 );
 checar("slug de outra loja → 409", slugEmUso.status === 409, slugEmUso);
 
+const fusoInvalido = await admin(
+  "PATCH",
+  "/api/admin/settings",
+  { name: "TK BARBER", slug: "tk-barber", timezone: "Marte/Olympus" },
+  cookieDono,
+);
+checar("fuso horário inválido → 422", fusoInvalido.status === 422, fusoInvalido);
+
 const configOk = await admin(
   "PATCH",
   "/api/admin/settings",
@@ -700,6 +746,26 @@ checar("logout responde ok", saiu.status === 200, saiu);
 
 const depoisSaiu = await api("GET", "/api/admin/me", null, { cookie: cookieDono });
 checar("sessão revogada após logout → 401", depoisSaiu.status === 401, depoisSaiu);
+
+/* ---------- Barbearia suspensa invalida a sessão ---------- */
+const loginAuroraSuspensa = await api("POST", "/api/admin/login", {
+  email: "dono@aurora.com",
+  password: "aurora123",
+});
+const cookieAuroraSuspensa = loginAuroraSuspensa.cookie;
+try {
+  definirStatusTenant("barbearia-aurora", "suspended");
+  const meSuspenso = await api("GET", "/api/admin/me", null, {
+    cookie: cookieAuroraSuspensa,
+  });
+  checar("barbearia suspensa derruba a sessão → 401", meSuspenso.status === 401, meSuspenso);
+} finally {
+  definirStatusTenant("barbearia-aurora", "active");
+}
+const meReativado = await api("GET", "/api/admin/me", null, {
+  cookie: cookieAuroraSuspensa,
+});
+checar("sessão volta após reativar a barbearia", meReativado.status === 200, meReativado);
 
 console.log(`\n${total - falhas}/${total} verificações passaram.`);
 if (falhas) {

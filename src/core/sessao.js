@@ -40,7 +40,8 @@ export function buscarSessao(token) {
          JOIN users u  ON u.id = s.user_id
          JOIN memberships m ON m.user_id = s.user_id AND m.tenant_id = s.tenant_id
          JOIN tenants t ON t.id = s.tenant_id
-        WHERE s.token_hash = ? AND s.expires_at > datetime('now')`,
+        WHERE s.token_hash = ? AND s.expires_at > datetime('now')
+          AND t.status = 'active'`,
     )
     .get(hashToken(token));
   return linha ?? null;

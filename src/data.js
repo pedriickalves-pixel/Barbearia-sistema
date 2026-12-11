@@ -293,6 +293,24 @@ export function cancelarAgendamento(tenantId, id) {
 
 /* ---------- Auditoria ---------- */
 
+// Nunca grave segredos no audit_log. A checagem é central para valer em
+// qualquer rota, inclusive nas que passam o corpo inteiro da requisição.
+const CAMPOS_SENSIVEIS = /^(password|senha|currentpassword|newpassword|passwordhash|token|secret|authorization|cookie)$/i;
+
+export function sanitizarAuditoria(valor, profundidade = 0) {
+  if (valor == null || typeof valor !== "object" || profundidade > 8) return valor;
+  if (Array.isArray(valor)) {
+    return valor.map((item) => sanitizarAuditoria(item, profundidade + 1));
+  }
+  const saida = {};
+  for (const [chave, item] of Object.entries(valor)) {
+    saida[chave] = CAMPOS_SENSIVEIS.test(chave)
+      ? "[redigido]"
+      : sanitizarAuditoria(item, profundidade + 1);
+  }
+  return saida;
+}
+
 export function auditar(tenantId, actor, action, entity, entityId, payload) {
   db.prepare(
     `INSERT INTO audit_log (tenant_id, actor, action, entity, entity_id, payload_json)
@@ -303,7 +321,7 @@ export function auditar(tenantId, actor, action, entity, entityId, payload) {
     action,
     entity,
     entityId == null ? null : String(entityId),
-    payload ? JSON.stringify(payload) : null,
+    payload ? JSON.stringify(sanitizarAuditoria(payload)) : null,
   );
 }
 

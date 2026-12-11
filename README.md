@@ -20,11 +20,13 @@ tem vê a tela de login.
 
 ```bash
 node test/smoke.mjs  # 22 verificações da API pública
-node test/admin.mjs  # 59 verificações do painel (login, permissões, agenda, cadastros)
+node test/admin.mjs  # 65 verificações do painel (login, permissões, agenda, cadastros)
 ```
 
 Os testes criam registros de exemplo. Rode `npm run db:reset` (com o servidor
-parado) para voltar ao estado limpo de demonstração.
+parado) para voltar ao estado limpo de demonstração. O teste do painel lê o
+SQLite local para conferir a auditoria; se o servidor usar outro banco, passe
+`DB_PATH` também para o teste.
 
 ## Painel administrativo
 
